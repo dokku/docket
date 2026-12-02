@@ -60,7 +60,7 @@ Reading the recipe from stdin consumes it, so a `dokku` command that would other
 the terminal's stdin sees end-of-file instead. No task depends on this - every task that streams
 data to `dokku` supplies it explicitly.
 
-### Flags every command takes
+## Flags every command takes
 
 | Flag | Description |
 |------|-------------|
@@ -74,7 +74,7 @@ These may also come before the command name: `docket --no-color plan` is the sam
 `docket plan --no-color`. Their names are reserved, so a recipe input cannot use them (see
 [inputs](inputs.md)).
 
-### Exit codes
+## Exit codes
 
 Every command exits `0` on success and `1` on an error. An unknown flag, a missing or extra
 positional argument, or another usage mistake exits `2`, and an unknown command exits `127`. `apply`
