@@ -180,13 +180,20 @@ type PlanCounts struct {
 // `plan`. It owns marker padding, color decisions, and the play /
 // summary line shapes so both subcommands stay visually consistent.
 //
-// Color is resolved once at construction and honours NO_COLOR plus
-// stdout-isatty, matching fatih/color's defaults. When the active Ui
-// is not the real terminal Ui (e.g. cli.MockUi in tests), color is
-// also forced off so test assertions stay stable.
+// Color is resolved once at construction. It follows the framework's
+// decision when the Ui reports one (--no-color, NO_COLOR,
+// DOCKET_NO_COLOR, FORCE_COLOR, stdout-isatty), and otherwise honours
+// NO_COLOR plus stdout-isatty, matching fatih/color's defaults. A Ui
+// that is not the real terminal Ui (e.g. cli.MockUi in tests) reports
+// nothing, so color stays off and test assertions stay stable.
+//
+// Under quiet, play headers and the lines of tasks that are ok or
+// skipped are left out, with their continuation lines; changed, error
+// and warning lines and the summary still print.
 type Formatter struct {
 	ui      cli.Ui
 	verbose bool
+	quiet   bool
 	color   bool
 	paint   map[Marker]*color.Color
 	// masker holds the run's sensitive values. An emitter renders text at
@@ -194,17 +201,21 @@ type Formatter struct {
 	// masker at construction instead. A nil masker masks nothing, which is
 	// what a caller that registered no secrets wants.
 	masker  *subprocess.Masker
+	// hidden is set while the last task line was left out under quiet, so
+	// its continuation lines are left out with it.
+	hidden bool
 }
 
 // NewFormatter constructs a Formatter bound to the given Ui. verbose
 // controls whether `→`-prefixed continuation lines are emitted under
-// each task line in apply mode.
-func NewFormatter(ui cli.Ui, verbose bool, masker *subprocess.Masker) *Formatter {
-	useColor := !noColorDefault(os.Stdout)
+// each task line in apply mode; quiet leaves out play headers and the
+// lines of tasks that are ok or skipped.
+func NewFormatter(ui cli.Ui, verbose bool, quiet bool, masker *subprocess.Masker) *Formatter {
 	return &Formatter{
 		ui:      ui,
 		verbose: verbose,
-		color:   useColor,
+		quiet:   quiet,
+		color:   stdoutColor(ui, os.Stdout),
 		masker:  masker,
 		paint:   newPaintMap(),
 	}
@@ -258,6 +269,9 @@ func (f *Formatter) Verbose() bool { return f.verbose }
 // listing. Used once per play; until #208 lands, callers emit one
 // header per run.
 func (f *Formatter) PlayHeader(name string) {
+	if f.quiet {
+		return
+	}
 	f.ui.Output(fmt.Sprintf("==> Play: %s", f.masker.String(name)))
 }
 
@@ -266,6 +280,9 @@ func (f *Formatter) PlayHeader(name string) {
 // (DOKKU_HOST set). When host is empty it delegates to PlayHeader so
 // callers can pass `os.Getenv("DOKKU_HOST")` unconditionally.
 func (f *Formatter) PlayHeaderWithHost(name, host string) {
+	if f.quiet {
+		return
+	}
 	if host == "" {
 		f.PlayHeader(name)
 		return
@@ -287,6 +304,9 @@ func (f *Formatter) PlayStart(name, host string) {
 // wrapped with an eval error by apply/plan) may contain the literal
 // secret.
 func (f *Formatter) PlaySkipped(name, whenSrc string) {
+	if f.quiet {
+		return
+	}
 	name = f.masker.String(name)
 	if whenSrc == "" {
 		f.ui.Output(fmt.Sprintf("==> Play: %s  (skipped)", name))
@@ -442,6 +462,10 @@ func errorText(d tasks.Diagnostic) string {
 // carry a secret via a loop expansion (`… (item=<value>)`), and the
 // suffix can carry a secret via a plan reason or stderr context.
 func (f *Formatter) TaskLine(m Marker, name, suffix string) {
+	f.hidden = f.quiet && (m == MarkerOK || m == MarkerSkipped)
+	if f.hidden {
+		return
+	}
 	marker := f.paintMarker(m)
 	line := marker + f.masker.String(name)
 	if suffix != "" {
@@ -461,7 +485,7 @@ func (f *Formatter) TaskLine(m Marker, name, suffix string) {
 // stderr renders cleanly under the marker column. The body is masked
 // against the global sensitive value set before output.
 func (f *Formatter) Continuation(prefix rune, body string) {
-	if body == "" {
+	if body == "" || f.hidden {
 		return
 	}
 	body = f.masker.String(body)

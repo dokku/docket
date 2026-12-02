@@ -28,6 +28,9 @@ import (
 type InitCommand struct {
 	command.Meta
 
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
+
 	// BaseDir is the directory relative paths resolve against - the recipe
 	// probed when --tasks is absent, and any output written to a relative
 	// path. Populated from main.go; empty means the process working
@@ -67,18 +70,18 @@ func (c *InitCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *InitCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Scaffold tasks.yml using cwd defaults":  fmt.Sprintf("%s %s", appName, c.Name()),
-		"Scaffold a JSON5 tasks.json instead":    fmt.Sprintf("%s %s --format json5", appName, c.Name()),
-		"Write a minimal one-task scaffold":      fmt.Sprintf("%s %s --minimal", appName, c.Name()),
-		"Override the play and app name":         fmt.Sprintf("%s %s --name web", appName, c.Name()),
-		"Override the git repository URL":        fmt.Sprintf("%s %s --repo git@example.com:owner/repo.git", appName, c.Name()),
-		"Write to a specific path":               fmt.Sprintf("%s %s --output path/to/tasks.yml", appName, c.Name()),
-		"Stream the rendered scaffold to stdout": fmt.Sprintf("%s %s --output -", appName, c.Name()),
-		"Stream a JSON5 scaffold to stdout":      fmt.Sprintf("%s %s --output - --format json5", appName, c.Name()),
-		"Overwrite an existing file":             fmt.Sprintf("%s %s --force", appName, c.Name()),
+func (c *InitCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Scaffold tasks.yml using cwd defaults", Command: fmt.Sprintf("%s %s", appName, c.Name())},
+		{Description: "Scaffold a JSON5 tasks.json instead", Command: fmt.Sprintf("%s %s --format json5", appName, c.Name())},
+		{Description: "Write a minimal one-task scaffold", Command: fmt.Sprintf("%s %s --minimal", appName, c.Name())},
+		{Description: "Override the play and app name", Command: fmt.Sprintf("%s %s --name web", appName, c.Name())},
+		{Description: "Override the git repository URL", Command: fmt.Sprintf("%s %s --repo git@example.com:owner/repo.git", appName, c.Name())},
+		{Description: "Write to a specific path", Command: fmt.Sprintf("%s %s --output path/to/tasks.yml", appName, c.Name())},
+		{Description: "Stream the rendered scaffold to stdout", Command: fmt.Sprintf("%s %s --output -", appName, c.Name())},
+		{Description: "Stream a JSON5 scaffold to stdout", Command: fmt.Sprintf("%s %s --output - --format json5", appName, c.Name())},
+		{Description: "Overwrite an existing file", Command: fmt.Sprintf("%s %s --force", appName, c.Name())},
 	}
 }
 
@@ -90,11 +93,14 @@ func (c *InitCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *InitCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *InitCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *InitCommand) FlagSet() *flag.FlagSet {
+func (c *InitCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.output, "output", defaultRecipeOutput, "path to write the scaffold to; pass - to write to stdout")
 	f.StringVar(&c.formatFlag, "format", "", "write the scaffold as this format ("+recipeFormatList()+") instead of inferring it from the --output extension. Without an explicit --output, each format writes its own default name ("+defaultRecipeOutputFor(tasks.FormatNameJSON5)+" for json5, "+defaultRecipeOutputFor(tasks.FormatNameHCL)+" for hcl); this is also the only way to pick a format on stdout.")
@@ -122,16 +128,18 @@ func (c *InitCommand) AutocompleteFlags() complete.Flags {
 // Run renders the scaffold and writes it. Exit codes:
 //
 //	0 - scaffold written
-//	1 - flag parse error, --force combined with --output -, output file
+//	1 - --force combined with --output -, output file
 //	    already exists without --force, template render error, IO error
+//	2 - an unknown flag or an unexpected argument
 func (c *InitCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(map[string]command.Argument) error {
+		return exitStatus(c.run())
+	})
+}
+
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *InitCommand) run() int {
+	flags := c.flags
 
 	formatOverride, err := parseRecipeFormatFlag("--format", c.formatFlag)
 	if err != nil {
@@ -226,9 +234,9 @@ func (c *InitCommand) Run(args []string) int {
 	c.Ui.Output(fmt.Sprintf("==> Created %s (%s, %s)", c.output, pluralize(taskCount, "task"), pluralize(playCount, "play")))
 	c.Ui.Output("")
 	c.Ui.Output("Next steps:")
-	c.Ui.Output(fmt.Sprintf("  $ %s validate%s          # offline check", appName(), tasksArg))
-	c.Ui.Output(fmt.Sprintf("  $ %s plan%s              # preview against the server", appName(), tasksArg))
-	c.Ui.Output(fmt.Sprintf("  $ %s apply%s             # apply", appName(), tasksArg))
+	c.Ui.Output(fmt.Sprintf("  $ %s validate%s          # offline check", appName(&c.Meta), tasksArg))
+	c.Ui.Output(fmt.Sprintf("  $ %s plan%s              # preview against the server", appName(&c.Meta), tasksArg))
+	c.Ui.Output(fmt.Sprintf("  $ %s apply%s             # apply", appName(&c.Meta), tasksArg))
 	return 0
 }
 
@@ -390,8 +398,11 @@ func pluralize(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-func appName() string {
-	if name := os.Getenv("CLI_APP_NAME"); name != "" {
+// appName returns the name the cli framework was started with, for the
+// commands a hint suggests running. A command built directly, as tests do,
+// has none, so it falls back to docket.
+func appName(m *command.Meta) string {
+	if name := m.AppName(); name != "" {
 		return name
 	}
 	return "docket"

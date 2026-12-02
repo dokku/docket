@@ -48,7 +48,7 @@ phase, and then injected.
 ```yaml
 ---
 - inputs:
-    - { name: debug, type: bool }        # starts false
+    - { name: trace, type: bool }        # starts false
     - { name: replicas, type: int }      # starts 0
     - { name: app_name, default: web }
   tasks:
@@ -62,9 +62,9 @@ recipe offline with the same message rather than running it.
 
 A `bool` default is spelled `true`, `yes`, `on`, `y`, `t`, or `1` (or `false`, `no`, `off`, `n`,
 `f`, `0`), in any case - `True` and `TRUE` read the same as `true`. That is the same vocabulary a
-`--vars-file` uses, and it is a superset of pflag's, which is what parses a `--debug=1` typed on the
+`--vars-file` uses, and it is a superset of pflag's, which is what parses a `--trace=1` typed on the
 command line, so every spelling the command line accepts is also a spelling a `default:` accepts.
-The reverse does not hold: pflag takes only `true`/`false`/`1`/`0`/`t`/`f`, so `--debug=yes` is not
+The reverse does not hold: pflag takes only `true`/`false`/`1`/`0`/`t`/`f`, so `--trace=yes` is not
 a command line docket accepts.
 
 Whatever the spelling, the input reaches the recipe as its declared type - a `bool` is a boolean and
@@ -74,11 +74,11 @@ both in a [`when:`](task-envelope.md#when-run-a-task-conditionally) and in a `{{
 ```yaml
 ---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
   tasks:
-    - name: only when debugging
-      when: debug
-      dokku_app: { app: "web{{ if .debug }}-verbose{{ end }}" }
+    - name: only when tracing
+      when: trace
+      dokku_app: { app: "web{{ if .trace }}-verbose{{ end }}" }
 ```
 
 An input left at its zero value is false there, and renders as `false`, `0`, or the empty string.
@@ -188,9 +188,11 @@ and is refused the same way passing nothing at all is.
 
 These input names collide with docket's own command flags and cannot be used as input names.
 Declaring one is reported as `reserved_input_name` by `docket validate` (and rejected by `plan` /
-`apply`) rather than silently shadowing the flag:
+`apply`) rather than silently shadowing the flag. `debug`, `no-color`, `no-input`, `no-pager` and
+`quiet` are the flags every command takes:
 
 - `accept-new-host-keys`
+- `debug`
 - `detailed-exitcode`
 - `fail-fast`
 - `force`
@@ -198,9 +200,12 @@ Declaring one is reported as `reserved_input_name` by `docket validate` (and rej
 - `json`
 - `list-tasks`
 - `no-color`
+- `no-input`
+- `no-pager`
 - `output`
 - `plan`
 - `play`
+- `quiet`
 - `skip-tags`
 - `ssh-identity-file`
 - `ssh-option`
@@ -298,7 +303,7 @@ A vars file is a flat map of input name to value:
 app: api
 repo: https://github.com/example/api.git
 replicas: 3
-debug: false
+trace: false
 ```
 
 A vars-file may be written in any of the recipe formats. The format follows the extension, and
@@ -309,7 +314,7 @@ anything unrecognised is read as YAML:
   "app": "api",
   "repo": "https://github.com/example/api.git",
   "replicas": 3,
-  "debug": false
+  "trace": false
 }
 ```
 
@@ -318,7 +323,7 @@ anything unrecognised is read as YAML:
 app      = "api"
 repo     = "https://github.com/example/api.git"
 replicas = 3
-debug    = false
+trace    = false
 ```
 
 Common patterns:
@@ -340,7 +345,7 @@ Values are coerced to each input's declared `type`:
 - `float`: floats, ints, and parseable numeric strings.
 - `bool`: native booleans, a native `1` or `0`, or a string spelled `true`/`yes`/`on`/`y`/`t`/`1`
   (or `false`/`no`/`off`/`n`/`f`/`0`) in any case. Any other number is an error rather than a
-  truthiness test, so `debug: 2` is refused. A `--name=value` flag on the command line is parsed
+  truthiness test, so `trace: 2` is refused. A `--name=value` flag on the command line is parsed
   separately by pflag, which accepts the `true`/`false`/`1`/`0`/`t`/`f` subset of these but not
   `yes`/`on`.
 

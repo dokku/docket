@@ -345,6 +345,7 @@ func registerInputFlags(f *flag.FlagSet, data []byte, format string) (map[string
 		}
 		if input.Sensitive {
 			maskFlagDefault(f, input.Name, input.Default)
+			maskFlagValue(f, input.Name)
 		}
 		arguments[input.Name] = arg
 	}
@@ -369,6 +370,40 @@ func maskFlagDefault(f *flag.FlagSet, name, def string) {
 	if fl := f.Lookup(name); fl != nil {
 		fl.DefValue = subprocess.MaskPlaceholder
 	}
+}
+
+// maskFlagValue hides the value of a `sensitive: true` input's flag from
+// anything that prints a flag's value. Under --debug (or DEBUG /
+// DOCKET_DEBUG), the cli framework lists every flag it parsed with its value,
+// and writes that straight to stderr, past the Ui and its masking.
+//
+// docket reads an input's value through the typed pointer registerInputFlags
+// kept, never through the flag's String, so only the printed copy changes.
+func maskFlagValue(f *flag.FlagSet, name string) {
+	if fl := f.Lookup(name); fl != nil {
+		fl.Value = maskedFlagValue{Value: fl.Value}
+	}
+}
+
+// maskedFlagValue is a flag.Value that prints as the mask placeholder.
+type maskedFlagValue struct {
+	flag.Value
+}
+
+// String returns the mask placeholder, or the empty string for an empty
+// value, which has nothing to hide.
+func (v maskedFlagValue) String() string {
+	if v.Value.String() == "" {
+		return ""
+	}
+	return subprocess.MaskPlaceholder
+}
+
+// IsBoolFlag keeps a bool input reading as a bool flag to pflag, which
+// renders its help without a value placeholder.
+func (v maskedFlagValue) IsBoolFlag() bool {
+	b, ok := v.Value.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
 }
 
 // parseInputDocument decodes data as a Recipe in the given on-disk

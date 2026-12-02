@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -32,6 +33,9 @@ import (
 // the published JSON Schema covers both.
 type SchemaCommand struct {
 	command.Meta
+
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
 
 	// BaseDir is the directory relative paths resolve against - the recipe
 	// probed when --tasks is absent, and any output written to a relative
@@ -65,31 +69,53 @@ func (c *SchemaCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *SchemaCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Print the catalog to stdout":          fmt.Sprintf("%s %s", appName, c.Name()),
-		"Write the catalog to a file":          fmt.Sprintf("%s %s --output catalog.json", appName, c.Name()),
-		"List every task type":                 fmt.Sprintf("%s %s | jq -r '.tasks[].type'", appName, c.Name()),
-		"Narrow the catalog to two task types": fmt.Sprintf("%s %s --task dokku_config --task dokku_domains", appName, c.Name()),
-		"Show one task's fields":               fmt.Sprintf("%s %s | jq '.tasks[] | select(.type==\"dokku_config\") | .fields'", appName, c.Name()),
-		"List a property task's settings":      fmt.Sprintf("%s %s | jq -r '.tasks[] | select(.type==\"dokku_nginx_property\") | .property_schema.properties[].name'", appName, c.Name()),
+func (c *SchemaCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Print the catalog to stdout", Command: fmt.Sprintf("%s %s", appName, c.Name())},
+		{Description: "Write the catalog to a file", Command: fmt.Sprintf("%s %s --output catalog.json", appName, c.Name())},
+		{Description: "List every task type", Command: fmt.Sprintf("%s %s | jq -r '.tasks[].type'", appName, c.Name())},
+		{Description: "Narrow the catalog to two task types", Command: fmt.Sprintf("%s %s --task dokku_config --task dokku_domains", appName, c.Name())},
+		{Description: "Show one task's fields", Command: fmt.Sprintf("%s %s | jq '.tasks[] | select(.type==\"dokku_config\") | .fields'", appName, c.Name())},
+		{Description: "List a property task's settings", Command: fmt.Sprintf("%s %s | jq -r '.tasks[] | select(.type==\"dokku_nginx_property\") | .property_schema.properties[].name'", appName, c.Name())},
 	}
 }
 
+// Arguments declares no real argument. The optional list only exists so a
+// stray one is rejected with a pointer at --task, the mistake it usually is,
+// instead of a bare argument count.
 func (c *SchemaCommand) Arguments() []command.Argument {
-	return []command.Argument{}
+	return []command.Argument{{
+		Name:        "task-type",
+		Description: "not accepted; narrow the catalog with --task instead",
+		Optional:    true,
+		Type:        command.ArgumentList,
+		Validate:    rejectSchemaArgument,
+	}}
+}
+
+// rejectSchemaArgument refuses any positional argument, suggesting --task
+// when it names a task type.
+func rejectSchemaArgument(value string) error {
+	msg := fmt.Sprintf("unexpected argument %q: schema takes no arguments", value)
+	if _, ok := tasks.Lookup(value); ok {
+		msg += fmt.Sprintf("; did you mean --task %s?", value)
+	}
+	return errors.New(msg)
 }
 
 func (c *SchemaCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *SchemaCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *SchemaCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *SchemaCommand) FlagSet() *flag.FlagSet {
+func (c *SchemaCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.output, "output", "-", "path to write the catalog to; - writes to stdout")
 	f.StringArrayVar(&c.taskTypes, "task", nil, "restrict the catalog to the named task type, e.g. dokku_config (repeatable); the whole catalog is emitted when omitted")
@@ -134,28 +160,16 @@ func validateTaskTypeFilter(values []string) error {
 // Run builds the catalog and writes it. Exit codes:
 //
 //	0 - catalog written
-//	1 - flag parse error, unexpected positional argument, unknown --task type,
-//	    or IO error
+//	1 - unknown --task type, or IO error
+//	2 - an unknown flag or a positional argument
 func (c *SchemaCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-	if rest := flags.Args(); len(rest) > 0 {
-		msg := fmt.Sprintf("unexpected argument %q: schema takes no arguments", rest[0])
-		// A bare task type is the mistake --task invites, so point at the
-		// flag rather than leaving the reader at a dead end.
-		if _, ok := tasks.Lookup(rest[0]); ok {
-			msg += fmt.Sprintf("; did you mean --task %s?", rest[0])
-		}
-		c.Ui.Error(msg)
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(map[string]command.Argument) error {
+		return exitStatus(c.run())
+	})
+}
 
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *SchemaCommand) run() int {
 	// No CommandErrorText here: --help cannot list task types, so pointing at
 	// it would be noise. Same as export's unknown --resource task type.
 	if err := validateTaskTypeFilter(c.taskTypes); err != nil {

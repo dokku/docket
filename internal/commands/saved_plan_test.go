@@ -407,7 +407,6 @@ func TestApplyPlanFlagCombinations(t *testing.T) {
 		"start-at-task":        {[]string{"--start-at-task", "x"}, "--plan cannot be used with --start-at-task"},
 		"list-tasks":           {[]string{"--list-tasks"}, "--plan cannot be used with --list-tasks"},
 		"positional recipe":    {[]string{"tasks.yml"}, "--plan cannot be used with a recipe argument"},
-		"input flag":           {[]string{"--app", "api"}, "unknown flag: --app"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -422,6 +421,19 @@ func TestApplyPlanFlagCombinations(t *testing.T) {
 			}
 		})
 	}
+
+	// An input flag beside --plan is refused as unknown: the saved plan brings
+	// its own inputs, so none are registered. That is a usage error.
+	t.Run("input flag", func(t *testing.T) {
+		t.Parallel()
+		res := runApplySaved(t, context.Background(), t.TempDir(), testDocketVersion, "--plan", "missing-plan.json", "--app", "api")
+		if res.exit != 2 {
+			t.Fatalf("exit = %d, want 2", res.exit)
+		}
+		if !strings.Contains(res.stderr, "unknown flag: --app") {
+			t.Errorf("stderr should contain %q; got:\n%s", "unknown flag: --app", res.stderr)
+		}
+	})
 
 	t.Run("empty path", func(t *testing.T) {
 		t.Parallel()

@@ -1,6 +1,7 @@
 # Command reference
 
-docket has nine commands. Running `docket` with no subcommand prints the list:
+docket has nine commands. Running `docket` with no subcommand prints the list to stderr and exits
+`2`; `docket --help` prints it to stdout and exits `0`:
 
 | Command | What it does |
 |---------|--------------|
@@ -13,6 +14,9 @@ docket has nine commands. Running `docket` with no subcommand prints the list:
 | [`docket read`](#docket-read) | Read one resource from its address and print it. |
 | [`docket schema`](#docket-schema) | Print the machine-readable catalog of task types. |
 | [`docket version`](#docket-version) | Print the binary's version. |
+
+Two more come from the CLI framework: `docket examples` prints every command's examples, and
+`docket completion` prints or installs the shell completion script.
 
 `apply`, `plan`, `validate`, and `fmt` all accept YAML, JSON5 and HCL recipes. When `--tasks` is
 omitted they probe `tasks.yml`, then `tasks.yaml`, then `tasks.json`, then `tasks.hcl`, and use the
@@ -55,6 +59,27 @@ naming a different one converts the recipe between them.
 Reading the recipe from stdin consumes it, so a `dokku` command that would otherwise have inherited
 the terminal's stdin sees end-of-file instead. No task depends on this - every task that streams
 data to `dokku` supplies it explicitly.
+
+### Flags every command takes
+
+| Flag | Description |
+|------|-------------|
+| `-q`, `--quiet` | Print only essential output. On `apply` and `plan` that leaves out the `==> Play:` headers and the lines of tasks that are ok, in sync, or skipped; changed tasks, errors, warnings, and the summary still print. On `validate` it leaves out the `==> Validating` header but still lists every problem. On `export` it leaves out the progress printed while the server is read. |
+| `-d`, `--debug` | Print debugging output, such as where each flag's value came from. `DEBUG` or `DOCKET_DEBUG` turn it on too. The value of a `sensitive: true` input prints as `***`. |
+| `--no-color` | Disable colored output. `NO_COLOR`, `DOCKET_NO_COLOR`, and `TERM=dumb` do the same, and output that is not a terminal is never colored. `FORCE_COLOR` turns color on. |
+| `--no-input` | Never prompt; fail instead when input is required. |
+| `--no-pager` | Do not page long output. |
+
+These may also come before the command name: `docket --no-color plan` is the same as
+`docket plan --no-color`. Their names are reserved, so a recipe input cannot use them (see
+[inputs](inputs.md)).
+
+### Exit codes
+
+Every command exits `0` on success and `1` on an error. An unknown flag, a missing or extra
+positional argument, or another usage mistake exits `2`, and an unknown command exits `127`. `apply`
+and `plan` give `2` its own meaning under `--detailed-exitcode`, so there a usage mistake exits `1`
+like any other error.
 
 ## docket init
 
@@ -220,7 +245,7 @@ docket fmt --format json5 tasks.json
 | (default) | Format the file in place; a no-op when it is already canonical. |
 | `--check` | Exit 1 if any file is not canonical; no writes. Composes with `--diff`. |
 | `--diff` | Print a unified diff against canonical; no writes. Composes with `--check`. |
-| `--color <when>` | Colorize the diff: `auto` (default), `always`, or `never`. |
+| `--color <when>` | Colorize the diff: `auto` (default; follows `--no-color`, `NO_COLOR`, `FORCE_COLOR` and whether stdout is a terminal), `always`, or `never`. |
 | `--tasks-format <fmt>` | Read the recipe as `yaml`, `json5` or `hcl` instead of detecting it. |
 | `--format <fmt>` | Write the recipe as `yaml`, `json5` or `hcl`, converting it when that is not what it was read as. Cannot be combined with `--check`. |
 | `--output <path>` | Write to this path instead of in place; `-` writes to stdout. Takes a single recipe, and cannot be combined with `--check` or `--diff`. |
@@ -311,7 +336,7 @@ worked and keeps working where the original would have broken.
 
 Two things are deliberately left alone. An interpolation that is already `| dq` escaped converts
 untouched, in either direction. So does one that substitutes no value at all, such as
-`'web{{ if .debug }}-verbose{{ end }}'`, where only literal recipe text is ever inserted.
+`'web{{ if .trace }}-verbose{{ end }}'`, where only literal recipe text is ever inserted.
 
 The same refusal applies with no conversion in sight: `docket fmt tasks.json5` would fold a
 single-quoted JSON5 string into the double-quoted canonical form, and `docket fmt tasks.hcl` would
@@ -535,8 +560,9 @@ A multi-command task renders one continuation line per invocation under `--verbo
           → dokku --quiet buildpacks:add app https://github.com/heroku/heroku-buildpack-nginx.git
 ```
 
-Color output respects [`NO_COLOR`](https://no-color.org/): set `NO_COLOR=1` to disable ANSI escapes.
-Setting `TERM=dumb` disables them too, and output is plain automatically when piped to a non-TTY.
+Color output respects [`NO_COLOR`](https://no-color.org/): set `NO_COLOR=1`, `DOCKET_NO_COLOR=1`, or
+pass `--no-color` to disable ANSI escapes. Setting `TERM=dumb` disables them too, output is plain
+automatically when piped to a non-TTY, and `FORCE_COLOR=1` colors it anyway.
 
 ### Interrupting a run
 
@@ -845,7 +871,7 @@ same address, reads task types export cannot reconstruct, and says whether the r
 | `--overwrite` | Overwrite existing output files without prompting. Without it, export prompts before replacing either file, and aborts writing nothing if declined (or if stdin is not interactive). Not valid with `--output -`. |
 | `--redact` | Write placeholder values into the vars-file instead of real secrets, producing a shareable recipe plus a fill-in-the-blanks vars template. The `required` inputs mean `apply` fails loudly until the vars-file is filled in, and the template is still written `0600` because filling it in is what puts the secrets there. |
 | `--verbose` | Also print each task type to stderr as it is read, under the app it belongs to. Not valid with `--quiet`. |
-| `--quiet` | Print no progress while the server is read. Warnings and errors still print. Not valid with `--verbose`. |
+| `-q`, `--quiet` | Print no progress while the server is read. Warnings and errors still print. Not valid with `--verbose`. |
 | `--app <name>` | Restrict the export to the named app and the global resources it depends on. Repeatable. See [exporting one app](#exporting-one-app). |
 | `--skip-dependencies` | With `--app`, leave out the global resources the app depends on. Not valid without `--app`. |
 | `--global-only` | Export every server-wide resource and no app. Not valid with `--app` or `--resource`. See [exporting the server-wide resources](#exporting-the-server-wide-resources). |

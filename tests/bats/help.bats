@@ -11,7 +11,7 @@ load test_helper
 # `sensitive: true` input's `default:` is masked by rewriting the flag's
 # advertised default rather than by MaskString at the print site. The Go tests
 # in internal/commands/sensitive_default_masking_test.go call Help() directly; these
-# drive the real binary through the CLI dispatcher, which prints help on stderr
+# drive the real binary through the CLI dispatcher, which prints help on stdout
 # and exits 0.
 
 setup() {

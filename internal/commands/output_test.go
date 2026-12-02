@@ -17,7 +17,7 @@ import (
 // explicitly.
 func newTestFormatter(verbose bool, sensitive ...string) (*Formatter, *cli.MockUi) {
 	ui := cli.NewMockUi()
-	f := NewFormatter(ui, verbose, subprocess.NewMasker(sensitive...))
+	f := NewFormatter(ui, verbose, false, subprocess.NewMasker(sensitive...))
 	f.color = false
 	return f, ui
 }
@@ -328,7 +328,7 @@ func TestFormatterColorOnEmitsAnsi(t *testing.T) {
 	// Force color on regardless of TTY/NO_COLOR detection. `f.color` is
 	// the whole switch, so this needs no process-wide global.
 	ui := cli.NewMockUi()
-	f := NewFormatter(ui, false, nil)
+	f := NewFormatter(ui, false, false, nil)
 	f.color = true
 	f.TaskLine(MarkerChanged, "task", "")
 	got := ui.OutputWriter.String()

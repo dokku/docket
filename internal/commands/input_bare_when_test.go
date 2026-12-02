@@ -14,8 +14,8 @@ import (
 // evaluators read a pointer as "true" whatever it points at: expr emits an
 // OpDeref for the operands of an operator but not for a program that is
 // nothing but a top-level identifier, and text/template's isTrue counts any
-// non-nil pointer as true. So `when: debug` ran the task for --debug=false,
-// `when: replicas` ran it at 0, and `{{ if .debug }}` took the then-branch
+// non-nil pointer as true. So `when: trace` ran the task for --trace=false,
+// `when: replicas` ran it at 0, and `{{ if .trace }}` took the then-branch
 // whatever the input held.
 //
 // The context holds concrete values now, so a bare predicate is a truthiness
@@ -58,13 +58,13 @@ func assertBareWhen(t *testing.T, path string, wantSkipped bool, args ...string)
 // run; the zero value an omitted default resolves to is false and skips too.
 func TestBareWhenOnABoolInputFollowsTheValue(t *testing.T) {
 	t.Parallel()
-	path := writeTasksFile(t, bareWhenRecipe("debug", "bool"))
+	path := writeTasksFile(t, bareWhenRecipe("trace", "bool"))
 
 	assertBareWhen(t, path, true)
-	assertBareWhen(t, path, true, "--debug=false")
-	assertBareWhen(t, path, true, "--debug=0")
-	assertBareWhen(t, path, false, "--debug=true")
-	assertBareWhen(t, path, false, "--debug=1")
+	assertBareWhen(t, path, true, "--trace=false")
+	assertBareWhen(t, path, true, "--trace=0")
+	assertBareWhen(t, path, false, "--trace=true")
+	assertBareWhen(t, path, false, "--trace=1")
 }
 
 // TestBareWhenOnAnIntInputFollowsTheValue: an int has the same hole - the
@@ -101,9 +101,9 @@ func TestTemplateConditionalFollowsABoolInput(t *testing.T) {
 	t.Parallel()
 	path := writeTasksFile(t, `---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
   tasks:
-    - dokku_app: { app: "cond-{{ if .debug }}on{{ else }}off{{ end }}" }
+    - dokku_app: { app: "cond-{{ if .trace }}on{{ else }}off{{ end }}" }
 `)
 
 	stdout, stderr, exit := runValidate(t, path)
@@ -119,7 +119,7 @@ func TestTemplateConditionalFollowsABoolInput(t *testing.T) {
 		t.Errorf("a false bool took the then-branch; got:\n%s", stdout)
 	}
 
-	stdout, stderr, exit = runApply(t, path, "--list-tasks", "--debug=true")
+	stdout, stderr, exit = runApply(t, path, "--list-tasks", "--trace=true")
 	if exit != 0 {
 		t.Fatalf("exit = %d, want 0; stdout=%s stderr=%s", exit, stdout, stderr)
 	}
@@ -217,7 +217,7 @@ func TestBuildInputContextHoldsConcreteValues(t *testing.T) {
 	t.Parallel()
 	recipe := `---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: replicas, type: int, default: 3 }
     - { name: ratio, type: float, default: 1.5 }
     - { name: app, default: web }
@@ -237,7 +237,7 @@ func TestBuildInputContextHoldsConcreteValues(t *testing.T) {
 	}
 
 	want := map[string]interface{}{
-		"debug":    false,
+		"trace":    false,
 		"replicas": 3,
 		"ratio":    1.5,
 		"app":      "web",

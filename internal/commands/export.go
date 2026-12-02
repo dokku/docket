@@ -32,6 +32,9 @@ const varsFileMode = 0o600
 type ExportCommand struct {
 	command.Meta
 
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
+
 	// BaseDir is the directory relative paths resolve against - the recipe
 	// probed when --tasks is absent, and any output written to a relative
 	// path. Populated from main.go; empty means the process working
@@ -73,7 +76,6 @@ type ExportCommand struct {
 	overwrite  bool
 	redact     bool
 	verbose    bool
-	quiet      bool
 	apps       []string
 	resources  []string
 	// skipDependencies leaves out the global resources an --app export
@@ -102,19 +104,19 @@ func (c *ExportCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *ExportCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Export the local server to tasks.yml + tasks.vars.yml": fmt.Sprintf("%s %s", appName, c.Name()),
-		"Export a remote server over SSH":                       fmt.Sprintf("%s %s --host deploy@dokku.example.com", appName, c.Name()),
-		"Stream a self-contained recipe to stdout":              fmt.Sprintf("%s %s --output -", appName, c.Name()),
-		"Stream a JSON5 recipe to stdout":                       fmt.Sprintf("%s %s --output - --format json5", appName, c.Name()),
-		"Redact secrets into a fill-in-the-blanks vars-file":    fmt.Sprintf("%s %s --redact", appName, c.Name()),
-		"Export one app and the global resources it needs":      fmt.Sprintf("%s %s --app my-app", appName, c.Name()),
-		"Export one app without its global resources":           fmt.Sprintf("%s %s --app my-app --skip-dependencies", appName, c.Name()),
-		"Export the server-wide resources without any app":      fmt.Sprintf("%s %s --global-only", appName, c.Name()),
-		"Export one resource":                                   fmt.Sprintf("%s %s --resource 'dokku_config[app=my-app]'", appName, c.Name()),
-		"Export every app's domains":                            fmt.Sprintf("%s %s --resource dokku_domains", appName, c.Name()),
+func (c *ExportCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Export the local server to tasks.yml + tasks.vars.yml", Command: fmt.Sprintf("%s %s", appName, c.Name())},
+		{Description: "Export a remote server over SSH", Command: fmt.Sprintf("%s %s --host deploy@dokku.example.com", appName, c.Name())},
+		{Description: "Stream a self-contained recipe to stdout", Command: fmt.Sprintf("%s %s --output -", appName, c.Name())},
+		{Description: "Stream a JSON5 recipe to stdout", Command: fmt.Sprintf("%s %s --output - --format json5", appName, c.Name())},
+		{Description: "Redact secrets into a fill-in-the-blanks vars-file", Command: fmt.Sprintf("%s %s --redact", appName, c.Name())},
+		{Description: "Export one app and the global resources it needs", Command: fmt.Sprintf("%s %s --app my-app", appName, c.Name())},
+		{Description: "Export one app without its global resources", Command: fmt.Sprintf("%s %s --app my-app --skip-dependencies", appName, c.Name())},
+		{Description: "Export the server-wide resources without any app", Command: fmt.Sprintf("%s %s --global-only", appName, c.Name())},
+		{Description: "Export one resource", Command: fmt.Sprintf("%s %s --resource 'dokku_config[app=my-app]'", appName, c.Name())},
+		{Description: "Export every app's domains", Command: fmt.Sprintf("%s %s --resource dokku_domains", appName, c.Name())},
 	}
 }
 
@@ -126,11 +128,14 @@ func (c *ExportCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *ExportCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *ExportCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *ExportCommand) FlagSet() *flag.FlagSet {
+func (c *ExportCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.output, "output", defaultRecipeOutput, "path to write the recipe to; pass - to stream a self-contained recipe to stdout")
 	f.StringVar(&c.formatFlag, "format", "", "write the recipe and vars-file as this format ("+recipeFormatList()+") instead of inferring it from the --output extension. Without an explicit --output, each format writes its own default name ("+defaultRecipeOutputFor(tasks.FormatNameJSON5)+" for json5, "+defaultRecipeOutputFor(tasks.FormatNameHCL)+" for hcl); this is also the only way to pick a format on stdout.")
@@ -138,7 +143,8 @@ func (c *ExportCommand) FlagSet() *flag.FlagSet {
 	f.BoolVar(&c.overwrite, "overwrite", false, "overwrite existing output files without prompting")
 	f.BoolVar(&c.redact, "redact", false, "write placeholder values into the vars-file instead of real secrets")
 	f.BoolVar(&c.verbose, "verbose", false, "also print each task type as it is read from the server, under the app it belongs to")
-	f.BoolVar(&c.quiet, "quiet", false, "do not print progress while the server is read; warnings and errors still print")
+	// --quiet comes from FlagSetClient: it hides the progress printed while
+	// the server is read, and warnings and errors still print.
 	f.StringArrayVar(&c.apps, "app", nil, "restrict the export to the named app and the global resources it depends on (repeatable)")
 	f.BoolVar(&c.skipDependencies, "skip-dependencies", false, "with --app, leave out the global resources the app depends on")
 	f.BoolVar(&c.globalOnly, "global-only", false, "export every server-wide resource and no app; not valid with --app or --resource")
@@ -162,7 +168,6 @@ func (c *ExportCommand) AutocompleteFlags() complete.Flags {
 			"--overwrite":            complete.PredictNothing,
 			"--redact":               complete.PredictNothing,
 			"--verbose":              complete.PredictNothing,
-			"--quiet":                complete.PredictNothing,
 			"--app":                  complete.PredictNothing,
 			"--resource":             complete.PredictNothing,
 			"--skip-dependencies":    complete.PredictNothing,
@@ -181,19 +186,21 @@ func (c *ExportCommand) AutocompleteFlags() complete.Flags {
 // Exit codes:
 //
 //	0 - export written (or streamed to stdout)
-//	1 - flag parse error, --verbose combined with --quiet, --skip-dependencies
+//	1 - --verbose combined with --quiet, --skip-dependencies
 //	    without --app, --global-only with --app or --resource, a file-only flag
 //	    combined with --output -, read
 //	    error, an output file exists without --overwrite (and the prompt was
 //	    declined or stdin is not interactive), or an IO error
+//	2 - an unknown flag or an unexpected argument
 func (c *ExportCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(map[string]command.Argument) error {
+		return exitStatus(c.run())
+	})
+}
+
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *ExportCommand) run() int {
+	flags := c.flags
 
 	formatOverride, err := parseRecipeFormatFlag("--format", c.formatFlag)
 	if err != nil {
@@ -201,7 +208,7 @@ func (c *ExportCommand) Run(args []string) int {
 		return 1
 	}
 
-	if c.verbose && c.quiet {
+	if c.verbose && c.IsQuiet() {
 		c.Ui.Error("--verbose and --quiet cannot be combined")
 		return 1
 	}
@@ -432,9 +439,9 @@ func (c *ExportCommand) Run(args []string) int {
 	// Quoted so a path with a space survives the copy-paste this line
 	// exists for.
 	if writeVars {
-		c.Ui.Output(fmt.Sprintf("  $ %s apply --tasks %s --vars-file %s", appName(), shellQuotePath(c.output), shellQuotePath(varsOutput)))
+		c.Ui.Output(fmt.Sprintf("  $ %s apply --tasks %s --vars-file %s", appName(&c.Meta), shellQuotePath(c.output), shellQuotePath(varsOutput)))
 	} else {
-		c.Ui.Output(fmt.Sprintf("  $ %s apply --tasks %s", appName(), shellQuotePath(c.output)))
+		c.Ui.Output(fmt.Sprintf("  $ %s apply --tasks %s", appName(&c.Meta), shellQuotePath(c.output)))
 	}
 	return c.exitForMissingApps(res)
 }
@@ -468,7 +475,7 @@ func (c *ExportCommand) exitForMissingApps(res *tasks.ExportResult) int {
 // A failed write is ignored: progress is a courtesy, and an unwritable stderr
 // is no reason to abandon an export that is otherwise succeeding.
 func (c *ExportCommand) progress() func(tasks.ExportProgress) {
-	if c.quiet {
+	if c.IsQuiet() {
 		return nil
 	}
 	w := c.stderr()

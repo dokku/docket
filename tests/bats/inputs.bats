@@ -20,7 +20,7 @@ setup() {
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: app_name, default: web }
   tasks:
     - dokku_app: { app: "{{ .app_name }}" }
@@ -34,14 +34,14 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: app_name, default: web }
   tasks:
     - dokku_app: { app: "{{ .app_name }}" }
 EOF
   run "$(docket_bin)" apply --tasks "$TASKS_FILE" --help
   assert_success
-  assert_output --partial "--debug"
+  assert_output --partial "--trace"
   assert_output --partial "--app_name"
 }
 
@@ -49,16 +49,16 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: replicas, type: int }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}-{{ .replicas }}" }
+    - dokku_app: { app: "web-{{ .trace }}-{{ .replicas }}" }
 EOF
   run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks
   assert_success
   assert_output --partial "dokku_app[app=web-false-0]"
 
-  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --debug=true --replicas=3
+  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --trace=true --replicas=3
   assert_success
   assert_output --partial "dokku_app[app=web-true-3]"
 }
@@ -67,15 +67,15 @@ EOF
   write_tasks_file tasks.json <<'EOF'
 [
   { inputs: [{ name: "port", type: "int", default: 8080 },
-             { name: "debug", type: "bool" }],
-    tasks: [{ dokku_app: { app: "web-{{ .debug }}-{{ .port }}" } }] },
+             { name: "trace", type: "bool" }],
+    tasks: [{ dokku_app: { app: "web-{{ .trace }}-{{ .port }}" } }] },
 ]
 EOF
   run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks
   assert_success
   assert_output --partial "dokku_app[app=web-false-8080]"
 
-  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --debug=true --port=9000
+  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --trace=true --port=9000
   assert_success
   assert_output --partial "dokku_app[app=web-true-9000]"
 }
@@ -119,7 +119,7 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: replicas, type: int }
     - { name: ratio, type: float }
     - { name: app_name, type: string }
@@ -149,15 +149,15 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool, required: true }
+    - { name: trace, type: bool, required: true }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 EOF
   run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks
   assert_failure
-  assert_output --partial "Missing flag '--debug'"
+  assert_output --partial "Missing flag '--trace'"
 
-  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --debug=false
+  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --trace=false
   assert_success
   assert_output --partial "dokku_app[app=web-false]"
 }
@@ -184,20 +184,20 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool, required: true }
+    - { name: trace, type: bool, required: true }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 EOF
   run "$(docket_bin)" validate --tasks "$TASKS_FILE" --strict
   assert_failure
-  assert_output --partial 'input "debug" is required'
+  assert_output --partial 'input "trace" is required'
 
-  run "$(docket_bin)" validate --tasks "$TASKS_FILE" --strict --debug=false
+  run "$(docket_bin)" validate --tasks "$TASKS_FILE" --strict --trace=false
   assert_success
 }
 
 # #495: a bool `default:` used to read a vocabulary that was neither a superset
-# nor a subset of the one pflag parses `--debug=...` with, so the same spelling
+# nor a subset of the one pflag parses `--trace=...` with, so the same spelling
 # meant two different things in one recipe. The table is now the union, matched
 # case-insensitively.
 
@@ -206,9 +206,9 @@ EOF
     write_tasks_file <<EOF
 ---
 - inputs:
-    - { name: debug, type: bool, default: $default_value }
+    - { name: trace, type: bool, default: $default_value }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 EOF
     run "$(docket_bin)" validate --tasks "$TASKS_FILE"
     assert_success
@@ -222,9 +222,9 @@ EOF
     write_tasks_file <<EOF
 ---
 - inputs:
-    - { name: debug, type: bool, default: $default_value }
+    - { name: trace, type: bool, default: $default_value }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 EOF
     run "$(docket_bin)" validate --tasks "$TASKS_FILE"
     assert_success
@@ -239,9 +239,9 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool, default: maybe }
+    - { name: trace, type: bool, default: maybe }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 EOF
   run "$(docket_bin)" validate --tasks "$TASKS_FILE"
   assert_failure
@@ -263,10 +263,10 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
   tasks:
     - name: only when debugging
-      when: debug
+      when: trace
       dokku_app: { app: web }
 EOF
   run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks
@@ -274,13 +274,13 @@ EOF
   assert_output --partial "[skipped] only when debugging"
 
   for false_value in false 0; do
-    run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --debug=$false_value
+    run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --trace=$false_value
     assert_success
     assert_output --partial "[skipped] only when debugging"
   done
 
   for true_value in true 1; do
-    run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --debug=$true_value
+    run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --trace=$true_value
     assert_success
     refute_output --partial "[skipped]"
   done
@@ -309,9 +309,9 @@ EOF
   write_tasks_file <<'EOF'
 ---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
   tasks:
-    - dokku_app: { app: "cond-{{ if .debug }}on{{ else }}off{{ end }}" }
+    - dokku_app: { app: "cond-{{ if .trace }}on{{ else }}off{{ end }}" }
 EOF
   run "$(docket_bin)" validate --tasks "$TASKS_FILE"
   assert_success
@@ -320,7 +320,7 @@ EOF
   assert_success
   assert_output --partial "dokku_app[app=cond-off]"
 
-  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --debug=true
+  run "$(docket_bin)" apply --tasks "$TASKS_FILE" --list-tasks --trace=true
   assert_success
   assert_output --partial "dokku_app[app=cond-on]"
 }

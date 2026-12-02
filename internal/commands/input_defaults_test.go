@@ -31,7 +31,7 @@ import (
 // with no default sitting beside an unrelated, correctly declared one.
 const issue493Recipe = `---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: app_name, default: web }
   tasks:
     - dokku_app: { app: "{{ .app_name }}" }
@@ -45,7 +45,7 @@ func TestRegisterInputFlagsBoolWithoutDefault(t *testing.T) {
 		t.Fatalf("registerInputFlags returned error: %v", err)
 	}
 
-	for _, name := range []string{"debug", "app_name"} {
+	for _, name := range []string{"trace", "app_name"} {
 		if f.Lookup(name) == nil {
 			t.Errorf("flag --%s was not registered", name)
 		}
@@ -54,18 +54,18 @@ func TestRegisterInputFlagsBoolWithoutDefault(t *testing.T) {
 		}
 	}
 
-	debug, ok := arguments["debug"]
+	trace, ok := arguments["trace"]
 	if !ok {
 		t.Fatal("no argument registered for the bool input")
 	}
-	if debug.Type != "bool" {
-		t.Errorf("debug.Type = %q, want %q", debug.Type, "bool")
+	if trace.Type != "bool" {
+		t.Errorf("trace.Type = %q, want %q", trace.Type, "bool")
 	}
-	if debug.HasDefault {
-		t.Error("debug.HasDefault = true, want false for an input that declared no default")
+	if trace.HasDefault {
+		t.Error("trace.HasDefault = true, want false for an input that declared no default")
 	}
-	if v, isBool := debug.GetValue().(*bool); !isBool || v == nil || *v {
-		t.Errorf("debug did not register as false; GetValue() = %#v", debug.GetValue())
+	if v, isBool := trace.GetValue().(*bool); !isBool || v == nil || *v {
+		t.Errorf("trace did not register as false; GetValue() = %#v", trace.GetValue())
 	}
 }
 
@@ -178,9 +178,9 @@ func TestApplyParsesBoolInputFlagWithoutDefault(t *testing.T) {
 	t.Parallel()
 	path := writeTasksFile(t, `---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `)
 
 	for _, tt := range []struct {
@@ -188,8 +188,8 @@ func TestApplyParsesBoolInputFlagWithoutDefault(t *testing.T) {
 		want string
 	}{
 		{[]string{"--list-tasks"}, "dokku_app[app=web-false]"},
-		{[]string{"--list-tasks", "--debug=true"}, "dokku_app[app=web-true]"},
-		{[]string{"--list-tasks", "--debug"}, "dokku_app[app=web-true]"},
+		{[]string{"--list-tasks", "--trace=true"}, "dokku_app[app=web-true]"},
+		{[]string{"--list-tasks", "--trace"}, "dokku_app[app=web-true]"},
 	} {
 		stdout, stderr, exit := runApply(t, path, tt.args...)
 		if exit != 0 {
@@ -210,7 +210,7 @@ func TestHelpListsInputsAlongsideABoolWithoutDefault(t *testing.T) {
 
 	for name := range helpCommands {
 		out := helpText(t, name, path)
-		for _, want := range []string{"--debug", "--app_name"} {
+		for _, want := range []string{"--trace", "--app_name"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%s --help omits %s; got:\n%s", name, want, out)
 			}
@@ -229,7 +229,7 @@ func TestRegisterInputFlagsJSON5NonStringDefault(t *testing.T) {
 	t.Parallel()
 	recipe := `[
   { inputs: [{ name: "port", type: "int", default: 8080 },
-             { name: "debug", type: "bool", default: true },
+             { name: "trace", type: "bool", default: true },
              { name: "app_name", default: "web" }],
     tasks: [{ dokku_app: { app: "web" } }] },
 ]`
@@ -238,7 +238,7 @@ func TestRegisterInputFlagsJSON5NonStringDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("registerInputFlags returned error: %v", err)
 	}
-	for _, name := range []string{"port", "debug", "app_name"} {
+	for _, name := range []string{"port", "trace", "app_name"} {
 		if f.Lookup(name) == nil {
 			t.Errorf("flag --%s was not registered", name)
 		}
@@ -246,8 +246,8 @@ func TestRegisterInputFlagsJSON5NonStringDefault(t *testing.T) {
 	if got := arguments["port"].StringValue(); got != "8080" {
 		t.Errorf("port resolved to %q, want %q", got, "8080")
 	}
-	if got := arguments["debug"].StringValue(); got != "true" {
-		t.Errorf("debug resolved to %q, want %q", got, "true")
+	if got := arguments["trace"].StringValue(); got != "true" {
+		t.Errorf("trace resolved to %q, want %q", got, "true")
 	}
 	if !arguments["port"].HasDefault {
 		t.Error("port.HasDefault = false, but the recipe declared one")
@@ -262,13 +262,13 @@ func TestVarsFileSuppliesInputWithNoDefault(t *testing.T) {
 	t.Parallel()
 	path := writeTasksFile(t, `---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: replicas, type: int }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}-{{ .replicas }}" }
+    - dokku_app: { app: "web-{{ .trace }}-{{ .replicas }}" }
 `)
 	vars := filepath.Join(filepath.Dir(path), "vars.yml")
-	if err := os.WriteFile(vars, []byte("debug: true\nreplicas: 5\n"), 0o644); err != nil {
+	if err := os.WriteFile(vars, []byte("trace: true\nreplicas: 5\n"), 0o644); err != nil {
 		t.Fatalf("write vars.yml: %v", err)
 	}
 

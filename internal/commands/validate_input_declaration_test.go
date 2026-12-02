@@ -80,11 +80,11 @@ func TestValidateReportsInvalidInputDeclarations(t *testing.T) {
 		"bool default": {
 			recipe: `---
 - inputs:
-    - { name: debug, type: bool, default: maybe }
+    - { name: trace, type: bool, default: maybe }
   tasks: []
 `,
 			code:    "invalid_input_default",
-			message: `input "debug" declares type bool but its default "maybe" is not a valid bool`,
+			message: `input "trace" declares type bool but its default "maybe" is not a valid bool`,
 			hint:    "use one of true, yes, on, y, t, 1 (or false, no, off, n, f, 0); case does not matter",
 		},
 	}
@@ -124,7 +124,7 @@ func TestValidateAcceptsOmittedDefaults(t *testing.T) {
 	t.Parallel()
 	path := writeTasksFile(t, `---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: replicas, type: int }
     - { name: ratio, type: float }
     - { name: app_name, type: string }

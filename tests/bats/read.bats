@@ -134,12 +134,12 @@ assert_no_sockets() {
 
 @test "docket read takes exactly one address" {
   run "$(docket_bin)" read
-  assert_failure 1
-  assert_output --partial "exactly one resource address, got 0"
+  assert_failure 2
+  assert_output --partial "This command requires 1 argument: <address>"
 
   run "$(docket_bin)" read 'dokku_app[app=a]' 'dokku_app[app=b]'
-  assert_failure 1
-  assert_output --partial "exactly one resource address, got 2"
+  assert_failure 2
+  assert_output --partial "This command requires 1 argument, 2 arguments given"
 }
 
 @test "docket read refuses --json with --format" {
