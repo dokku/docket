@@ -1557,12 +1557,12 @@ func TestValidateCLIReferencesSkippedWithoutStrict(t *testing.T) {
 func TestBuildSigilContextResolvesTypedDefaults(t *testing.T) {
 	data := []byte(`---
 - inputs:
-    - { name: debug, type: bool, default: On }
+    - { name: trace, type: bool, default: On }
     - { name: replicas, type: int, default: 3 }
     - { name: app, default: web }
     - { name: unset, type: bool }
   tasks:
-    - dokku_app: { app: "{{ .app }}-{{ .debug }}-{{ .replicas }}" }
+    - dokku_app: { app: "{{ .app }}-{{ .trace }}-{{ .replicas }}" }
 `)
 	context := buildSigilContext(declaredInputs(data, FormatYAML))
 
@@ -1587,13 +1587,13 @@ func TestBuildSigilContextResolvesTypedDefaults(t *testing.T) {
 func TestBuildSigilContextKeepsUnparseableDefaultText(t *testing.T) {
 	data := []byte(`---
 - inputs:
-    - { name: debug, type: bool, default: mabye }
+    - { name: trace, type: bool, default: mabye }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `)
 	context := buildSigilContext(declaredInputs(data, FormatYAML))
-	if got, ok := context["debug"].(string); !ok || got != "mabye" {
-		t.Errorf("debug = %#v, want the raw text %q", context["debug"], "mabye")
+	if got, ok := context["trace"].(string); !ok || got != "mabye" {
+		t.Errorf("trace = %#v, want the raw text %q", context["trace"], "mabye")
 	}
 }
 

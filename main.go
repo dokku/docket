@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -22,31 +21,24 @@ func main() {
 }
 
 func Run(args []string) int {
-	// One signal handler for the process, installed here rather than around
-	// every subprocess call. Cancelling this context is what makes an
-	// interrupt abort the run instead of only the task in flight, and
-	// NotifyContext restores the default disposition afterwards so a second
-	// Ctrl-C still kills a wedged process.
+	// command.Main cancels the run context on the first SIGINT or SIGTERM and
+	// exits on the second. SIGHUP and SIGQUIT are not covered by it, so they
+	// cancel the run context here. Cancelling the context is what makes an
+	// interrupt abort the run instead of only the task in flight.
 	ctx, stop := signal.NotifyContext(context.Background(),
-		os.Interrupt,
 		syscall.SIGHUP,
-		syscall.SIGINT,
-		syscall.SIGQUIT,
-		syscall.SIGTERM)
+		syscall.SIGQUIT)
 	defer stop()
 
-	commandMeta := command.SetupRun(ctx, AppName, Version, args)
-	commandMeta.Ui = command.HumanZerologUiWithFields(commandMeta.Ui, make(map[string]interface{}, 0))
-	c := cli.NewCLI(AppName, Version)
-	c.Args = os.Args[1:]
-	c.Commands = command.Commands(ctx, commandMeta, Commands)
-	exitCode, err := c.Run()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error executing CLI: %s\n", err.Error())
-		return 1
-	}
-
-	return exitCode
+	return command.Main(ctx, AppName, Version, args, Commands,
+		command.WithUi(func(u cli.Ui) cli.Ui {
+			return command.HumanZerologUiWithFields(u, make(map[string]interface{}, 0))
+		}),
+		// A cancelled run stops on its own once the task in flight returns,
+		// so wait for it rather than exiting mid-task; a second interrupt
+		// still forces the exit.
+		command.WithGracePeriod(0),
+	)
 }
 
 func Commands(ctx context.Context, meta command.Meta) map[string]cli.CommandFactory {

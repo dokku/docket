@@ -18,9 +18,9 @@ import (
 
 const requiredBoolRecipe = `---
 - inputs:
-    - { name: debug, type: bool, required: true }
+    - { name: trace, type: bool, required: true }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `
 
 func TestRequiredInputIsEnforcedForEveryType(t *testing.T) {
@@ -29,21 +29,21 @@ func TestRequiredInputIsEnforcedForEveryType(t *testing.T) {
 		"bool": requiredBoolRecipe,
 		"int": `---
 - inputs:
-    - { name: debug, type: int, required: true }
+    - { name: trace, type: int, required: true }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `,
 		"float": `---
 - inputs:
-    - { name: debug, type: float, required: true }
+    - { name: trace, type: float, required: true }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `,
 		"string": `---
 - inputs:
-    - { name: debug, type: string, required: true }
+    - { name: trace, type: string, required: true }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `,
 	}
 
@@ -61,7 +61,7 @@ func TestRequiredInputIsEnforcedForEveryType(t *testing.T) {
 				if exit == 0 {
 					t.Errorf("%s: exit = 0, want non-zero for a required input with no value; stdout=%s", cmd.name, stdout)
 				}
-				if !strings.Contains(stderr, "Missing flag '--debug'") {
+				if !strings.Contains(stderr, "Missing flag '--trace'") {
 					t.Errorf("%s: stderr does not name the missing input; got:\n%s", cmd.name, stderr)
 				}
 			}
@@ -73,7 +73,7 @@ func TestRequiredInputSatisfiedBySuppliedValue(t *testing.T) {
 	t.Parallel()
 	path := writeTasksFile(t, requiredBoolRecipe)
 
-	stdout, stderr, exit := runApply(t, path, "--list-tasks", "--debug=false")
+	stdout, stderr, exit := runApply(t, path, "--list-tasks", "--trace=false")
 	if exit != 0 {
 		t.Fatalf("exit = %d, want 0; stdout=%s stderr=%s", exit, stdout, stderr)
 	}
@@ -86,9 +86,9 @@ func TestRequiredInputSatisfiedByDeclaredDefault(t *testing.T) {
 	t.Parallel()
 	path := writeTasksFile(t, `---
 - inputs:
-    - { name: debug, type: bool, required: true, default: "true" }
+    - { name: trace, type: bool, required: true, default: "true" }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `)
 
 	stdout, stderr, exit := runApply(t, path, "--list-tasks")
@@ -167,11 +167,11 @@ func TestValidateStrictFlagsRequiredNonStringInput(t *testing.T) {
 	if exit != 1 {
 		t.Fatalf("exit = %d, want 1; stdout=%s stderr=%s", exit, stdout, stderr)
 	}
-	if !strings.Contains(stdout+stderr, `input "debug" is required`) {
+	if !strings.Contains(stdout+stderr, `input "trace" is required`) {
 		t.Errorf("--strict did not flag the required bool; got:\n%s", stdout+stderr)
 	}
 
-	stdout, stderr, exit = runValidate(t, path, "--strict", "--debug=false")
+	stdout, stderr, exit = runValidate(t, path, "--strict", "--trace=false")
 	if exit != 0 {
 		t.Fatalf("supplying the value left exit = %d, want 0; stdout=%s stderr=%s", exit, stdout, stderr)
 	}

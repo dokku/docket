@@ -14,7 +14,7 @@ import (
 // input_bool_spellings_test.go covers #495. A bool input had three faces and
 // each parsed a different vocabulary: `default:` and `--vars-file` read
 // true/yes/on/y, pflag read true/false/1/0/t/f on the command line, and neither
-// set contained the other - so `default: 1` was an error while `--debug=1` was
+// set contained the other - so `default: 1` was an error while `--trace=1` was
 // not, and `default: True` was an error while YAML considered it the same value
 // as `default: true`. docket's table is now the case-insensitive union, which
 // makes it a superset of pflag's.
@@ -29,9 +29,9 @@ import (
 func boolSpellingRecipe(def string) string {
 	return `---
 - inputs:
-    - { name: debug, type: bool, default: ` + def + ` }
+    - { name: trace, type: bool, default: ` + def + ` }
   tasks:
-    - dokku_app: { app: "web-{{ .debug }}" }
+    - dokku_app: { app: "web-{{ .trace }}" }
 `
 }
 
@@ -103,31 +103,31 @@ func TestRegisterInputFlagsWidenedBoolDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("registerInputFlags returned error: %v", err)
 	}
-	debug, ok := arguments["debug"]
+	trace, ok := arguments["trace"]
 	if !ok {
 		t.Fatal("no argument registered for the bool input")
 	}
-	if got := debug.StringValue(); got != "true" {
-		t.Errorf("debug resolved to %q, want %q", got, "true")
+	if got := trace.StringValue(); got != "true" {
+		t.Errorf("trace resolved to %q, want %q", got, "true")
 	}
-	if !debug.HasDefault {
-		t.Error("debug.HasDefault = false, but the recipe declared one")
+	if !trace.HasDefault {
+		t.Error("trace.HasDefault = false, but the recipe declared one")
 	}
 }
 
 // TestVarsFileSpellsABoolTheWayTheCommandLineDoes is the issue's third face: a
-// vars file used to refuse `debug: 1` while `--debug=1` was accepted.
+// vars file used to refuse `trace: 1` while `--trace=1` was accepted.
 func TestVarsFileSpellsABoolTheWayTheCommandLineDoes(t *testing.T) {
 	t.Parallel()
 	tests := map[string]struct {
 		vars string
 		want string
 	}{
-		"native number one":  {"debug: 1\n", "web-true"},
-		"native number zero": {"debug: 0\n", "web-false"},
-		"string cased":       {"debug: \"On\"\n", "web-true"},
-		"string off":         {"debug: \"off\"\n", "web-false"},
-		"native bool":        {"debug: true\n", "web-true"},
+		"native number one":  {"trace: 1\n", "web-true"},
+		"native number zero": {"trace: 0\n", "web-false"},
+		"string cased":       {"trace: \"On\"\n", "web-true"},
+		"string off":         {"trace: \"off\"\n", "web-false"},
+		"native bool":        {"trace: true\n", "web-true"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -154,7 +154,7 @@ func TestVarsFileRejectsANumberThatIsNotABool(t *testing.T) {
 	t.Parallel()
 	path := writeTasksFile(t, boolSpellingRecipe("false"))
 	vars := filepath.Join(filepath.Dir(path), "vars.yml")
-	if err := os.WriteFile(vars, []byte("debug: 2\n"), 0o644); err != nil {
+	if err := os.WriteFile(vars, []byte("trace: 2\n"), 0o644); err != nil {
 		t.Fatalf("write vars.yml: %v", err)
 	}
 
@@ -163,7 +163,7 @@ func TestVarsFileRejectsANumberThatIsNotABool(t *testing.T) {
 		t.Fatalf("exit = 0, want failure; stdout=%s stderr=%s", stdout, stderr)
 	}
 	human := stdout + stderr
-	if !strings.Contains(human, `input "debug"`) || !strings.Contains(human, "got 2") {
+	if !strings.Contains(human, `input "trace"`) || !strings.Contains(human, "got 2") {
 		t.Errorf("error does not name the input and the value; got:\n%s", human)
 	}
 }

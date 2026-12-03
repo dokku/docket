@@ -78,9 +78,9 @@ func TestSchemaCommandExamples(t *testing.T) {
 	if len(examples) == 0 {
 		t.Fatal("expected at least one example")
 	}
-	for label, example := range examples {
-		if example == "" {
-			t.Errorf("example %q is empty", label)
+	for _, example := range examples {
+		if example.Description == "" || example.Command == "" {
+			t.Errorf("example %+v has an empty description or command", example)
 		}
 	}
 }
@@ -404,8 +404,8 @@ func TestSchemaCommandWritesToFile(t *testing.T) {
 func TestSchemaCommandRejectsUnknownFlag(t *testing.T) {
 	t.Parallel()
 	_, stderr, exit := runSchema(t, "--nope")
-	if exit != 1 {
-		t.Errorf("exit = %d, want 1", exit)
+	if exit != 2 {
+		t.Errorf("exit = %d, want 2 for a usage error", exit)
 	}
 	if stderr == "" {
 		t.Error("expected an error message on stderr")
@@ -415,8 +415,8 @@ func TestSchemaCommandRejectsUnknownFlag(t *testing.T) {
 func TestSchemaCommandRejectsPositionalArgument(t *testing.T) {
 	t.Parallel()
 	_, stderr, exit := runSchema(t, "dokku_app")
-	if exit != 1 {
-		t.Errorf("exit = %d, want 1", exit)
+	if exit != 2 {
+		t.Errorf("exit = %d, want 2 for a usage error", exit)
 	}
 	if !strings.Contains(stderr, "takes no arguments") {
 		t.Errorf("stderr = %q; want it to explain the command takes no arguments", stderr)
@@ -643,8 +643,8 @@ func TestSchemaCommandAutocompletesTaskTypes(t *testing.T) {
 func TestSchemaCommandPositionalTaskTypeSuggestsTheFlag(t *testing.T) {
 	t.Parallel()
 	_, stderr, exit := runSchema(t, "dokku_app")
-	if exit != 1 {
-		t.Errorf("exit = %d, want 1", exit)
+	if exit != 2 {
+		t.Errorf("exit = %d, want 2 for a usage error", exit)
 	}
 	if !strings.Contains(stderr, "did you mean --task dokku_app?") {
 		t.Errorf("stderr = %q; want it to point at --task", stderr)

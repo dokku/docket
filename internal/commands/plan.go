@@ -21,6 +21,9 @@ import (
 type PlanCommand struct {
 	command.Meta
 
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
+
 	// BaseDir is the directory relative paths resolve against - the recipe
 	// probed when --tasks is absent, and any output written to a relative
 	// path. Populated from main.go; empty means the process working
@@ -76,7 +79,7 @@ type PlanCommand struct {
 
 	// Version is the running docket's version, stamped into a saved plan so
 	// apply can refuse one a different build wrote. Populated from main.go;
-	// empty falls back to CLI_VERSION, which cli-skeleton sets at startup.
+	// empty falls back to the version the cli framework was started with.
 	Version string
 
 	// tasksData caches the recipe bytes read while building the FlagSet (to
@@ -100,32 +103,35 @@ func (c *PlanCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *PlanCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Plan tasks from the default tasks.yml":  fmt.Sprintf("%s %s", appName, c.Name()),
-		"Plan tasks from a specific YAML file":   fmt.Sprintf("%s %s --tasks path/to/task.yml", appName, c.Name()),
-		"Plan tasks from a JSON5 file":           fmt.Sprintf("%s %s --tasks path/to/tasks.json", appName, c.Name()),
-		"Plan tasks from a remote URL":           fmt.Sprintf("%s %s --tasks http://dokku.com/docket/example.yml", appName, c.Name()),
-		"Plan a recipe piped in on stdin":        fmt.Sprintf("cat tasks.yml | %s %s -", appName, c.Name()),
-		"Override a task input":                  fmt.Sprintf("%s %s --name lollipop", appName, c.Name()),
-		"Save the plan for a later apply --plan": fmt.Sprintf("%s %s --output plan.json", appName, c.Name()),
+func (c *PlanCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Plan tasks from the default tasks.yml", Command: fmt.Sprintf("%s %s", appName, c.Name())},
+		{Description: "Plan tasks from a specific YAML file", Command: fmt.Sprintf("%s %s --tasks path/to/task.yml", appName, c.Name())},
+		{Description: "Plan tasks from a JSON5 file", Command: fmt.Sprintf("%s %s --tasks path/to/tasks.json", appName, c.Name())},
+		{Description: "Plan tasks from a remote URL", Command: fmt.Sprintf("%s %s --tasks http://dokku.com/docket/example.yml", appName, c.Name())},
+		{Description: "Plan a recipe piped in on stdin", Command: fmt.Sprintf("cat tasks.yml | %s %s -", appName, c.Name())},
+		{Description: "Override a task input", Command: fmt.Sprintf("%s %s --name lollipop", appName, c.Name())},
+		{Description: "Save the plan for a later apply --plan", Command: fmt.Sprintf("%s %s --output plan.json", appName, c.Name())},
 	}
 }
 
 func (c *PlanCommand) Arguments() []command.Argument {
-	return []command.Argument{}
+	return []command.Argument{tasksFileArgument()}
 }
 
 func (c *PlanCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *PlanCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *PlanCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *PlanCommand) FlagSet() *flag.FlagSet {
+func (c *PlanCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.tasksFile, "tasks", "", "task file (YAML or JSON5) containing a task list. Pass - to read the recipe from stdin. When omitted, docket probes tasks.yml -> tasks.yaml -> tasks.json in the current directory. An http(s):// URL is fetched over HTTP.")
 	f.StringVar(&c.tasksFormatFlag, "tasks-format", "", "parse the recipe as this format ("+recipeFormatList()+") instead of detecting it from the file extension. Required only when the extension is absent or wrong; stdin is otherwise sniffed from its first byte.")
@@ -201,20 +207,26 @@ func (c *PlanCommand) AutocompleteFlags() complete.Flags {
 //
 //	0 - plan completed successfully (regardless of drift)
 //	1 - read error, parse error, or read-state probe error
+//	2 - an unknown flag or more than one recipe argument
 //
 // Exit codes (--detailed-exitcode):
 //
 //	0 - plan completed cleanly; no drift detected
-//	1 - read error, parse error, or read-state probe error (errors win)
+//	1 - read error, parse error, read-state probe error (errors win), or an
+//	    unknown flag or more than one recipe argument
 //	2 - plan completed; at least one task reported drift
 func (c *PlanCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	ran := false
+	code := command.Execute(c, args, func(map[string]command.Argument) error {
+		ran = true
+		return exitStatus(c.run())
+	})
+	return detailedUsageExitCode(code, ran, args)
+}
+
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *PlanCommand) run() int {
+	flags := c.flags
 
 	if err := c.checkOutputFlags(flags); err != nil {
 		c.Ui.Error(err.Error())
@@ -377,7 +389,7 @@ func (c *PlanCommand) Run(args []string) int {
 			c.Ui.Error(fmt.Sprintf("plan has errors; not writing %s", c.output))
 			return 1
 		}
-		saved := newSavedPlan(docketVersion(c.Version), recipe, c.arguments, userSet, c.play, c.tags, c.skipTags, target, recorder.events)
+		saved := newSavedPlan(docketVersion(c.Version, &c.Meta), recipe, c.arguments, userSet, c.play, c.tags, c.skipTags, target, recorder.events)
 		if err := writeSavedPlan(inDir(c.baseDir(), c.output), saved, c.Ui.Warn); err != nil {
 			c.Ui.Error(fmt.Sprintf("could not write %s: %v", c.output, err))
 			return 1
@@ -536,7 +548,7 @@ func (c *PlanCommand) newEmitter(masker *subprocess.Masker) EventEmitter {
 	if c.json {
 		return NewJSONEmitter(c.Ui, masker)
 	}
-	return NewFormatter(c.Ui, false, masker)
+	return NewFormatter(c.Ui, false, c.IsQuiet(), masker)
 }
 
 // planContext bundles the run-wide plan state per-task helpers share so

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 
@@ -20,6 +19,9 @@ import (
 // docket recipe without contacting a Dokku server.
 type ValidateCommand struct {
 	command.Meta
+
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
 
 	// BaseDir is the directory relative paths resolve against - the recipe
 	// probed when --tasks is absent, and any output written to a relative
@@ -79,32 +81,35 @@ func (c *ValidateCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *ValidateCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Validate the default tasks.yml":           fmt.Sprintf("%s %s", appName, c.Name()),
-		"Validate a specific YAML file":            fmt.Sprintf("%s %s --tasks path/to/task.yml", appName, c.Name()),
-		"Validate a JSON5 file":                    fmt.Sprintf("%s %s --tasks path/to/tasks.json", appName, c.Name()),
-		"Validate a recipe piped in on stdin":      fmt.Sprintf("cat tasks.yml | %s %s -", appName, c.Name()),
-		"Force the format of an odd extension":     fmt.Sprintf("%s %s --tasks recipe.txt --tasks-format json5", appName, c.Name()),
-		"Emit JSON-lines problem events":           fmt.Sprintf("%s %s --json", appName, c.Name()),
-		"Flag required inputs without an override": fmt.Sprintf("%s %s --strict", appName, c.Name()),
+func (c *ValidateCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Validate the default tasks.yml", Command: fmt.Sprintf("%s %s", appName, c.Name())},
+		{Description: "Validate a specific YAML file", Command: fmt.Sprintf("%s %s --tasks path/to/task.yml", appName, c.Name())},
+		{Description: "Validate a JSON5 file", Command: fmt.Sprintf("%s %s --tasks path/to/tasks.json", appName, c.Name())},
+		{Description: "Validate a recipe piped in on stdin", Command: fmt.Sprintf("cat tasks.yml | %s %s -", appName, c.Name())},
+		{Description: "Force the format of an odd extension", Command: fmt.Sprintf("%s %s --tasks recipe.txt --tasks-format json5", appName, c.Name())},
+		{Description: "Emit JSON-lines problem events", Command: fmt.Sprintf("%s %s --json", appName, c.Name())},
+		{Description: "Flag required inputs without an override", Command: fmt.Sprintf("%s %s --strict", appName, c.Name())},
 	}
 }
 
 func (c *ValidateCommand) Arguments() []command.Argument {
-	return []command.Argument{}
+	return []command.Argument{tasksFileArgument()}
 }
 
 func (c *ValidateCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *ValidateCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *ValidateCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *ValidateCommand) FlagSet() *flag.FlagSet {
+func (c *ValidateCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.tasksFile, "tasks", "", "task file (YAML or JSON5) containing a task list. Pass - to read the recipe from stdin. When omitted, docket probes tasks.yml -> tasks.yaml -> tasks.json in the current directory.")
 	f.StringVar(&c.tasksFormatFlag, "tasks-format", "", "parse the recipe as this format ("+recipeFormatList()+") instead of detecting it from the file extension. Required only when the extension is absent or wrong; stdin is otherwise sniffed from its first byte.")
@@ -160,13 +165,14 @@ func (c *ValidateCommand) AutocompleteFlags() complete.Flags {
 //	0 - no problems found
 //	1 - file read failed, or the validator returned at least one problem
 func (c *ValidateCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(map[string]command.Argument) error {
+		return exitStatus(c.run())
+	})
+}
+
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *ValidateCommand) run() int {
+	flags := c.flags
 
 	varsFileKeys, varsWarnings, err := applyVarsFiles(c.arguments, flags, c.varsFiles)
 	if err != nil {
@@ -278,9 +284,8 @@ func (c *ValidateCommand) Run(args []string) int {
 	}
 
 	if len(problems) == 0 {
-		c.Ui.Info(fmt.Sprintf("==> Validating %s", c.tasksDisplay))
-		c.Ui.Info("")
-		c.Ui.Info(fmt.Sprintf("[ok]      %s is valid", c.tasksDisplay))
+		c.header()
+		c.Ui.Output(fmt.Sprintf("[ok]      %s is valid", c.tasksDisplay))
 		return 0
 	}
 
@@ -324,14 +329,23 @@ func (c *ValidateCommand) emitJSONProblem(p tasks.Problem) {
 	c.Ui.Output(string(b))
 }
 
+// header prints the `==> Validating` line above the report, unless --quiet
+// was passed. The report itself is primary output and always prints.
+func (c *ValidateCommand) header() {
+	if c.IsQuiet() {
+		return
+	}
+	c.Ui.Output(fmt.Sprintf("==> Validating %s", c.tasksDisplay))
+	c.Ui.Output("")
+}
+
 // renderHumanProblems prints problems grouped by play, mirroring the issue's
 // example output. Play and task headers are emitted only when they change so
 // the output stays compact.
 func (c *ValidateCommand) renderHumanProblems(problems []tasks.Problem) {
-	c.Ui.Info(fmt.Sprintf("==> Validating %s", c.tasksDisplay))
-	c.Ui.Info("")
-	c.Ui.Info(fmt.Sprintf("[error]   %d problem(s):", len(problems)))
-	c.Ui.Info("")
+	c.header()
+	c.Ui.Output(fmt.Sprintf("[error]   %d problem(s):", len(problems)))
+	c.Ui.Output("")
 
 	grouped := map[string][]tasks.Problem{}
 	playOrder := []string{}
@@ -348,12 +362,12 @@ func (c *ValidateCommand) renderHumanProblems(problems []tasks.Problem) {
 
 	for _, play := range playOrder {
 		if play != "" {
-			c.Ui.Info(fmt.Sprintf("  %s", c.masker.String(play)))
+			c.Ui.Output(fmt.Sprintf("  %s", c.masker.String(play)))
 		}
 		for _, p := range grouped[play] {
-			c.Ui.Info(fmt.Sprintf("    ! %s", c.masker.String(formatProblem(p))))
+			c.Ui.Output(fmt.Sprintf("    ! %s", c.masker.String(formatProblem(p))))
 		}
-		c.Ui.Info("")
+		c.Ui.Output("")
 	}
 }
 

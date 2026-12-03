@@ -14,6 +14,7 @@ import (
 	"github.com/fatih/color"
 	"github.com/josegonzalez/cli-skeleton/command"
 	"github.com/mattn/go-isatty"
+	"github.com/mitchellh/cli"
 	"github.com/posener/complete"
 	flag "github.com/spf13/pflag"
 )
@@ -27,6 +28,9 @@ import (
 // contacts the Dokku server.
 type FmtCommand struct {
 	command.Meta
+
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
 
 	// BaseDir is the directory relative paths resolve against - the recipe
 	// probed when --tasks is absent, and any output written to a relative
@@ -94,39 +98,47 @@ func (c *FmtCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *FmtCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Format ./tasks.yml in place":             fmt.Sprintf("%s %s", appName, c.Name()),
-		"Format a JSON5 task file in place":       fmt.Sprintf("%s %s tasks.json", appName, c.Name()),
-		"Check whether files are canonical":       fmt.Sprintf("%s %s --check", appName, c.Name()),
-		"Print the diff without writing":          fmt.Sprintf("%s %s --diff", appName, c.Name()),
-		"CI gate: print diff and fail on bad":     fmt.Sprintf("%s %s --check --diff", appName, c.Name()),
-		"Read from stdin, write to stdout":        fmt.Sprintf("cat tasks.yml | %s %s -", appName, c.Name()),
-		"Force the format of a flow-style recipe": fmt.Sprintf("cat tasks.yml | %s %s --tasks-format yaml -", appName, c.Name()),
-		"Format every yaml under recipes/":        fmt.Sprintf("%s %s 'recipes/*.yml'", appName, c.Name()),
-		"Format every JSON5 file under recipes/":  fmt.Sprintf("%s %s 'recipes/*.json5'", appName, c.Name()),
-		"Force colorized diff in a pipe":          fmt.Sprintf("%s %s --diff --color always", appName, c.Name()),
-		"Convert a recipe to JSON5 on stdout":     fmt.Sprintf("cat tasks.yml | %s %s --format json5 -", appName, c.Name()),
-		"Convert a recipe to a new file":          fmt.Sprintf("%s %s --format json5 --output tasks.json5 tasks.yml", appName, c.Name()),
-		"Convert a recipe in place":               fmt.Sprintf("%s %s --format json5 tasks.json", appName, c.Name()),
-		"Convert a flow-style YAML recipe":        fmt.Sprintf("cat tasks.yml | %s %s --tasks-format yaml --format json5 -", appName, c.Name()),
+func (c *FmtCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Format ./tasks.yml in place", Command: fmt.Sprintf("%s %s", appName, c.Name())},
+		{Description: "Format a JSON5 task file in place", Command: fmt.Sprintf("%s %s tasks.json", appName, c.Name())},
+		{Description: "Check whether files are canonical", Command: fmt.Sprintf("%s %s --check", appName, c.Name())},
+		{Description: "Print the diff without writing", Command: fmt.Sprintf("%s %s --diff", appName, c.Name())},
+		{Description: "CI gate: print diff and fail on bad", Command: fmt.Sprintf("%s %s --check --diff", appName, c.Name())},
+		{Description: "Read from stdin, write to stdout", Command: fmt.Sprintf("cat tasks.yml | %s %s -", appName, c.Name())},
+		{Description: "Force the format of a flow-style recipe", Command: fmt.Sprintf("cat tasks.yml | %s %s --tasks-format yaml -", appName, c.Name())},
+		{Description: "Format every yaml under recipes/", Command: fmt.Sprintf("%s %s 'recipes/*.yml'", appName, c.Name())},
+		{Description: "Format every JSON5 file under recipes/", Command: fmt.Sprintf("%s %s 'recipes/*.json5'", appName, c.Name())},
+		{Description: "Force colorized diff in a pipe", Command: fmt.Sprintf("%s %s --diff --color always", appName, c.Name())},
+		{Description: "Convert a recipe to JSON5 on stdout", Command: fmt.Sprintf("cat tasks.yml | %s %s --format json5 -", appName, c.Name())},
+		{Description: "Convert a recipe to a new file", Command: fmt.Sprintf("%s %s --format json5 --output tasks.json5 tasks.yml", appName, c.Name())},
+		{Description: "Convert a recipe in place", Command: fmt.Sprintf("%s %s --format json5 tasks.json", appName, c.Name())},
+		{Description: "Convert a flow-style YAML recipe", Command: fmt.Sprintf("cat tasks.yml | %s %s --tasks-format yaml --format json5 -", appName, c.Name())},
 	}
 }
 
 func (c *FmtCommand) Arguments() []command.Argument {
-	return []command.Argument{}
+	return []command.Argument{{
+		Name:        "files",
+		Description: "recipe files or globs to format; pass - to read stdin. Defaults to the recipe probed in the current directory",
+		Optional:    true,
+		Type:        command.ArgumentList,
+	}}
 }
 
 func (c *FmtCommand) AutocompleteArgs() complete.Predictor {
 	return taskFileAutocomplete()
 }
 
-func (c *FmtCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *FmtCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *FmtCommand) FlagSet() *flag.FlagSet {
+func (c *FmtCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.BoolVar(&c.check, "check", false, "exit non-zero if any file is not canonically formatted; do not write")
 	f.BoolVar(&c.diff, "diff", false, "print a unified diff for any file that is not canonically formatted; do not write")
@@ -158,21 +170,23 @@ func (c *FmtCommand) AutocompleteFlags() complete.Flags {
 //
 //	0 - every file is canonical (or was successfully formatted, converted,
 //	    or written to --output)
-//	1 - flag parse error, a rejected flag combination, an --output that
+//	1 - a rejected flag combination, an --output that
 //	    would overwrite an existing file without --force, IO error, parse /
 //	    round-trip failure, a rewrite that would change the quoting around
 //	    an interpolation, a --check that would have to convert, or a
 //	    --check mismatch on at least one file
+//	2 - an unknown flag
 func (c *FmtCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, func(map[string]command.Argument) error {
+		return exitStatus(c.run())
+	})
+}
 
-	useColor, err := resolveColorMode(c.color, c.stdout())
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *FmtCommand) run() int {
+	flags := c.flags
+
+	useColor, err := resolveColorMode(c.color, c.Ui, c.stdout())
 	if err != nil {
 		c.Ui.Error(err.Error())
 		return 1
@@ -366,7 +380,7 @@ func (c *FmtCommand) writeFormatted(display string, src []byte, inFormat, outFor
 	// error about quoting.
 	if c.check && converting {
 		c.Ui.Error(fmt.Sprintf("[error]   %s: --check cannot be combined with --format %s on a %s recipe; a conversion is never a no-op", display, outFormat, inFormat))
-		c.Ui.Error(fmt.Sprintf("          to check a recipe whose extension is misleading, use: %s fmt --check --tasks-format %s", appName(), outFormat))
+		c.Ui.Error(fmt.Sprintf("          to check a recipe whose extension is misleading, use: %s fmt --check --tasks-format %s", appName(&c.Meta), outFormat))
 		return 1
 	}
 
@@ -390,7 +404,7 @@ func (c *FmtCommand) writeFormatted(display string, src []byte, inFormat, outFor
 	if c.check {
 		if changed {
 			c.Ui.Error(fmt.Sprintf("[error]   %s is not canonically formatted", display))
-			c.Ui.Error(fmt.Sprintf("          run: %s fmt %s", appName(), display))
+			c.Ui.Error(fmt.Sprintf("          run: %s fmt %s", appName(&c.Meta), display))
 			return 1
 		}
 		return 0
@@ -502,23 +516,38 @@ func expandPaths(baseDir string, args []string) ([]string, []string, error) {
 }
 
 // resolveColorMode turns the --color flag value into this run's answer. auto
-// respects TTY and NO_COLOR; always forces colours on; never forces them off.
+// follows stdoutColor; always forces colours on; never forces them off.
 //
 // It returns the decision rather than writing fatih/color's process-wide
 // NoColor, which is what it used to do. That global is read by more than the
 // diff renderer - subprocess used it to decide whether a child could inherit
 // our stdin - so one command's --color setting reached places that had nothing
 // to do with colour, and no two runs in a process could disagree.
-func resolveColorMode(mode string, out io.Writer) (bool, error) {
+func resolveColorMode(mode string, ui cli.Ui, out io.Writer) (bool, error) {
 	switch mode {
 	case "auto":
-		return !noColorDefault(out), nil
+		return stdoutColor(ui, out), nil
 	case "always":
 		return true, nil
 	case "never":
 		return false, nil
 	}
 	return false, fmt.Errorf("invalid --color value %q (allowed: auto, always, never)", mode)
+}
+
+// stdoutColor reports whether output written to out is colored. For the
+// process's own stdout it is the framework's decision when ui reports one,
+// which covers --no-color, NO_COLOR, DOCKET_NO_COLOR, TERM=dumb and
+// FORCE_COLOR. Any other writer, or a ui that reports nothing (cli.MockUi in
+// tests), falls back to noColorDefault.
+func stdoutColor(ui cli.Ui, out io.Writer) bool {
+	if out == io.Writer(os.Stdout) {
+		if r, ok := ui.(command.ColorReporter); ok {
+			color, _ := r.ColorEnabled()
+			return color
+		}
+	}
+	return !noColorDefault(out)
 }
 
 // noColorDefault matches fatih/color's own default detection: colors on

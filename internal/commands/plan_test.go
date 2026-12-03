@@ -29,9 +29,9 @@ func TestPlanCommandExamples(t *testing.T) {
 	if len(examples) == 0 {
 		t.Fatal("expected at least one example")
 	}
-	for label, example := range examples {
-		if example == "" {
-			t.Errorf("example %q is empty", label)
+	for _, example := range examples {
+		if example.Description == "" || example.Command == "" {
+			t.Errorf("example %+v has an empty description or command", example)
 		}
 	}
 }

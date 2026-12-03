@@ -146,17 +146,17 @@ input needs no comparison spelled out:
 
 ```yaml
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
   tasks:
-    - name: only when debugging
-      when: debug
+    - name: only when tracing
+      when: trace
       dokku_app: { app: web }
 ```
 
-`when: debug` skips the task until the input is true; on an `int` input a bare `when:` is false
-while the value is `0`, and on a `string` one while it is empty. `not debug` and `debug == true` say
+`when: trace` skips the task until the input is true; on an `int` input a bare `when:` is false
+while the value is `0`, and on a `string` one while it is empty. `not trace` and `trace == true` say
 the same thing more explicitly. The rule is expr's: `false`, `0`, `""`, `nil`, and an empty list or
-map are false, everything else is true. A `{{ if .debug }}` in a task body reads the same value the
+map are false, everything else is true. A `{{ if .trace }}` in a task body reads the same value the
 same way.
 
 ## `loop`: repeat a task over a list

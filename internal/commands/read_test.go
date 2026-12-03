@@ -183,21 +183,22 @@ func TestReadCommandRefusesBadInput(t *testing.T) {
 	cases := []struct {
 		args []string
 		want string
+		exit int
 	}{
-		{nil, "exactly one resource address, got 0"},
-		{[]string{"dokku_app[app=a]", "dokku_app[app=b]"}, "exactly one resource address, got 2"},
-		{[]string{"--json", "--format", "hcl", "dokku_app[app=a]"}, "--json and --format cannot be combined"},
-		{[]string{"--format", "toml", "dokku_app[app=a]"}, `invalid --format "toml"`},
-		{[]string{"dokku_app"}, "names no keys"},
-		{[]string{"dokku_storage_ensure[app=a]"}, "cannot read its state"},
+		{nil, "This command requires 1 argument: <address>", 2},
+		{[]string{"dokku_app[app=a]", "dokku_app[app=b]"}, "This command requires 1 argument, 2 arguments given", 2},
+		{[]string{"--json", "--format", "hcl", "dokku_app[app=a]"}, "--json and --format cannot be combined", 1},
+		{[]string{"--format", "toml", "dokku_app[app=a]"}, `invalid --format "toml"`, 1},
+		{[]string{"dokku_app"}, "names no keys", 1},
+		{[]string{"dokku_storage_ensure[app=a]"}, "cannot read its state", 1},
 	}
 	for _, tc := range cases {
 		c, stdout, ui := readWithRunner(func(_ context.Context, in subprocess.ExecCommandInput) (subprocess.ExecCommandResponse, error) {
 			t.Errorf("%v: unexpected command %v", tc.args, in.Args)
 			return subprocess.ExecCommandResponse{}, errors.New("unexpected")
 		})
-		if code := c.Run(tc.args); code != 1 {
-			t.Errorf("%v: exit = %d, want 1", tc.args, code)
+		if code := c.Run(tc.args); code != tc.exit {
+			t.Errorf("%v: exit = %d, want %d", tc.args, code, tc.exit)
 		}
 		if !strings.Contains(ui.ErrorWriter.String(), tc.want) {
 			t.Errorf("%v: stderr = %q, want it to mention %q", tc.args, ui.ErrorWriter.String(), tc.want)

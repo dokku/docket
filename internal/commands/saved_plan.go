@@ -14,6 +14,8 @@ import (
 
 	"github.com/dokku/docket/internal/subprocess"
 	"github.com/dokku/docket/internal/tasks"
+
+	"github.com/josegonzalez/cli-skeleton/command"
 )
 
 // savedPlanFormat is the `format` marker every saved plan carries, so apply
@@ -394,12 +396,12 @@ func readSavedPlan(baseDir, path, version string) (*savedPlan, []string, error) 
 }
 
 // docketVersion returns the running docket's version: the one a command was
-// handed, or else the CLI_VERSION cli-skeleton exports at startup.
-func docketVersion(v string) string {
+// handed, or else the one the cli framework was started with.
+func docketVersion(v string, m *command.Meta) string {
 	if v != "" {
 		return v
 	}
-	return os.Getenv("CLI_VERSION")
+	return m.Version()
 }
 
 // displayDocketVersion names a docket version in a message. A build without

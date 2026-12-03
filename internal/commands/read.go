@@ -42,6 +42,9 @@ const readExitObjectMissing = 3
 type ReadCommand struct {
 	command.Meta
 
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
+
 	// Ctx is the process signal context from main.go; nil means background.
 	Ctx context.Context
 
@@ -73,14 +76,14 @@ func (c *ReadCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *ReadCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Read an app's buildpacks":              fmt.Sprintf("%s %s 'dokku_buildpacks[app=node-js-app]'", appName, c.Name()),
-		"Read a global property":                fmt.Sprintf("%s %s 'dokku_nginx_property[global=true,property=bind-address-ipv4]'", appName, c.Name()),
-		"Read as JSON with the existence flag":  fmt.Sprintf("%s %s --json 'dokku_config[app=node-js-app]'", appName, c.Name()),
-		"Read from a remote server as HCL":      fmt.Sprintf("%s %s --host dokku@dokku.example.com --format hcl 'dokku_domains[app=node-js-app]'", appName, c.Name()),
-		"Print sensitive values instead of ***": fmt.Sprintf("%s %s --show-sensitive 'dokku_config[app=node-js-app]'", appName, c.Name()),
+func (c *ReadCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Read an app's buildpacks", Command: fmt.Sprintf("%s %s 'dokku_buildpacks[app=node-js-app]'", appName, c.Name())},
+		{Description: "Read a global property", Command: fmt.Sprintf("%s %s 'dokku_nginx_property[global=true,property=bind-address-ipv4]'", appName, c.Name())},
+		{Description: "Read as JSON with the existence flag", Command: fmt.Sprintf("%s %s --json 'dokku_config[app=node-js-app]'", appName, c.Name())},
+		{Description: "Read from a remote server as HCL", Command: fmt.Sprintf("%s %s --host dokku@dokku.example.com --format hcl 'dokku_domains[app=node-js-app]'", appName, c.Name())},
+		{Description: "Print sensitive values instead of ***", Command: fmt.Sprintf("%s %s --show-sensitive 'dokku_config[app=node-js-app]'", appName, c.Name())},
 	}
 }
 
@@ -97,11 +100,14 @@ func (c *ReadCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *ReadCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *ReadCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *ReadCommand) FlagSet() *flag.FlagSet {
+func (c *ReadCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.formatFlag, "format", "", "print the resource as a one-task recipe in this format ("+recipeFormatList()+"); defaults to "+tasks.DefaultCodec().Name())
 	f.BoolVar(&c.jsonOutput, "json", false, "print a JSON object with the address, task type, whether the resource exists, and the task")
@@ -153,20 +159,16 @@ type readJSON struct {
 //	3 - the app or service the resource depends on is not on the server;
 //	    nothing is printed but the error
 func (c *ReadCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-	rest := flags.Args()
-	if len(rest) != 1 {
-		c.Ui.Error(fmt.Sprintf("read takes exactly one resource address, got %d", len(rest)))
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-	address := rest[0]
+	return command.Execute(c, args, func(map[string]command.Argument) error {
+		return exitStatus(c.run())
+	})
+}
+
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *ReadCommand) run() int {
+	flags := c.flags
+	// Execute has already checked there is exactly one address.
+	address := flags.Args()[0]
 
 	format, err := parseRecipeFormatFlag("--format", c.formatFlag)
 	if err != nil {

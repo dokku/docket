@@ -601,8 +601,10 @@ type InputValidator interface {
 // input-accepting commands, so validate flags the same names apply and
 // plan would collide with. help / v / version are intentionally absent -
 // they are handled by the CLI framework, not registered on the flag set,
-// so they work as input names. A commands-package test keeps this set in
-// sync with the real flag sets.
+// so they work as input names. The framework's own client flags (no-color,
+// no-input, quiet, debug, no-pager) are registered on every flag set, so they
+// are reserved too. A commands-package test keeps this set in sync with the
+// real flag sets.
 var ReservedInputNames = map[string]bool{
 	"tasks":                true,
 	"tasks-format":         true,
@@ -610,6 +612,10 @@ var ReservedInputNames = map[string]bool{
 	"verbose":              true,
 	"json":                 true,
 	"no-color":             true,
+	"no-input":             true,
+	"quiet":                true,
+	"debug":                true,
+	"no-pager":             true,
 	"tags":                 true,
 	"skip-tags":            true,
 	"sudo":                 true,

@@ -255,7 +255,7 @@ neither `{{ .app }}` nor `{{ .app | dq }}` means there what it means in a quoted
        a recipe that no longer tolerates a double quote in the value; write it as "{{ .app | dq }}"
 ```
 
-An interpolation that substitutes no value at all, such as `{{ if .debug }}`, is fine in a heredoc,
+An interpolation that substitutes no value at all, such as `{{ if .trace }}`, is fine in a heredoc,
 because only literal recipe text is ever inserted.
 
 ## Comments
@@ -287,7 +287,7 @@ An HCL vars-file is a flat mapping of input name to value, with the same comment
 # production values
 app   = "inflector"
 port  = 8080
-debug = true
+trace = true
 ```
 
 Unlike the JSON5 vars-file, which is plain JSON and so also valid YAML, an HCL one has to be named

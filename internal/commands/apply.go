@@ -20,6 +20,9 @@ import (
 type ApplyCommand struct {
 	command.Meta
 
+	// flags is the flag set Execute parsed, for run to read.
+	flags *flag.FlagSet
+
 	// BaseDir is the directory relative paths resolve against - the recipe
 	// probed when --tasks is absent, and any output written to a relative
 	// path. Populated from main.go; empty means the process working
@@ -77,7 +80,7 @@ type ApplyCommand struct {
 
 	// Version is the running docket's version, checked against the one a
 	// saved plan was written by. Populated from main.go; empty falls back to
-	// CLI_VERSION, which cli-skeleton sets at startup.
+	// the version the cli framework was started with.
 	Version string
 
 	// tasksData caches the recipe bytes read while building the FlagSet (to
@@ -101,32 +104,35 @@ func (c *ApplyCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *ApplyCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Apply tasks from the default tasks.yml": fmt.Sprintf("%s %s", appName, c.Name()),
-		"Apply tasks from a specific YAML file":  fmt.Sprintf("%s %s --tasks path/to/task.yml", appName, c.Name()),
-		"Apply tasks from a JSON5 file":          fmt.Sprintf("%s %s --tasks path/to/tasks.json", appName, c.Name()),
-		"Apply tasks from a remote URL":          fmt.Sprintf("%s %s --tasks http://dokku.com/docket/example.yml", appName, c.Name()),
-		"Apply a recipe piped in on stdin":       fmt.Sprintf("%s export --output - | %s %s -", appName, appName, c.Name()),
-		"Override a task input":                  fmt.Sprintf("%s %s --name lollipop", appName, c.Name()),
-		"Apply a plan saved by plan --output":    fmt.Sprintf("%s %s --plan plan.json", appName, c.Name()),
+func (c *ApplyCommand) Examples() []command.Example {
+	appName := c.AppName()
+	return []command.Example{
+		{Description: "Apply tasks from the default tasks.yml", Command: fmt.Sprintf("%s %s", appName, c.Name())},
+		{Description: "Apply tasks from a specific YAML file", Command: fmt.Sprintf("%s %s --tasks path/to/task.yml", appName, c.Name())},
+		{Description: "Apply tasks from a JSON5 file", Command: fmt.Sprintf("%s %s --tasks path/to/tasks.json", appName, c.Name())},
+		{Description: "Apply tasks from a remote URL", Command: fmt.Sprintf("%s %s --tasks http://dokku.com/docket/example.yml", appName, c.Name())},
+		{Description: "Apply a recipe piped in on stdin", Command: fmt.Sprintf("%s export --output - | %s %s -", appName, appName, c.Name())},
+		{Description: "Override a task input", Command: fmt.Sprintf("%s %s --name lollipop", appName, c.Name())},
+		{Description: "Apply a plan saved by plan --output", Command: fmt.Sprintf("%s %s --plan plan.json", appName, c.Name())},
 	}
 }
 
 func (c *ApplyCommand) Arguments() []command.Argument {
-	return []command.Argument{}
+	return []command.Argument{tasksFileArgument()}
 }
 
 func (c *ApplyCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *ApplyCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
+// FlagSet returns the command's flags, keeping the set so run can read the
+// one Execute parsed.
+func (c *ApplyCommand) FlagSet() *flag.FlagSet {
+	c.flags = c.buildFlagSet()
+	return c.flags
 }
 
-func (c *ApplyCommand) FlagSet() *flag.FlagSet {
+func (c *ApplyCommand) buildFlagSet() *flag.FlagSet {
 	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
 	f.StringVar(&c.tasksFile, "tasks", "", "task file (YAML or JSON5) containing a task list. Pass - to read the recipe from stdin. When omitted, docket probes tasks.yml -> tasks.yaml -> tasks.json in the current directory. An http(s):// URL is fetched over HTTP.")
 	f.StringVar(&c.tasksFormatFlag, "tasks-format", "", "parse the recipe as this format ("+recipeFormatList()+") instead of detecting it from the file extension. Required only when the extension is absent or wrong; stdin is otherwise sniffed from its first byte.")
@@ -213,23 +219,29 @@ func (c *ApplyCommand) AutocompleteFlags() complete.Flags {
 //
 //	0 - the run completed without errors, whether or not anything changed
 //	1 - read error, parse error, or at least one task errored
+//	2 - an unknown flag or more than one recipe argument
 //
 // Exit codes (--detailed-exitcode):
 //
 //	0 - the run completed cleanly; nothing changed
-//	1 - read error, parse error, or at least one task errored (errors win)
+//	1 - read error, parse error, at least one task errored (errors win), or
+//	    an unknown flag or more than one recipe argument
 //	2 - the run completed; at least one task changed server state
 //
 // --list-tasks returns before any task runs, so it is unaffected by
 // --detailed-exitcode and still exits 0 or 1.
 func (c *ApplyCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	ran := false
+	code := command.Execute(c, args, func(map[string]command.Argument) error {
+		ran = true
+		return exitStatus(c.run())
+	})
+	return detailedUsageExitCode(code, ran, args)
+}
+
+// run is the body of Run, once Execute has parsed the flags and arguments.
+func (c *ApplyCommand) run() int {
+	flags := c.flags
 
 	var saved *savedPlan
 	if flags.Changed("plan") {
@@ -237,7 +249,7 @@ func (c *ApplyCommand) Run(args []string) int {
 			c.Ui.Error(err.Error())
 			return 1
 		}
-		plan, warnings, err := readSavedPlan(c.baseDir(), c.planFile, docketVersion(c.Version))
+		plan, warnings, err := readSavedPlan(c.baseDir(), c.planFile, docketVersion(c.Version, &c.Meta))
 		if err != nil {
 			c.Ui.Error(err.Error())
 			return 1
@@ -1261,7 +1273,7 @@ func (c *ApplyCommand) newEmitter(masker *subprocess.Masker) EventEmitter {
 	if c.json {
 		return NewJSONEmitter(c.Ui, masker)
 	}
-	return NewFormatter(c.Ui, c.verbose, masker)
+	return NewFormatter(c.Ui, c.verbose, c.IsQuiet(), masker)
 }
 
 // argv returns the argv this command resolves its pre-parse flags from.

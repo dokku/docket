@@ -60,9 +60,9 @@ func TestCheckInputDeclarationsFlagsUnparseableDefault(t *testing.T) {
 	}{
 		"int":   {`- { name: port, type: int, default: abc }`, `input "port" declares type int but its default "abc" is not a valid int`},
 		"float": {`- { name: ratio, type: float, default: half }`, `input "ratio" declares type float but its default "half" is not a valid float`},
-		"bool":  {`- { name: debug, type: bool, default: maybe }`, `input "debug" declares type bool but its default "maybe" is not a valid bool`},
+		"bool":  {`- { name: trace, type: bool, default: maybe }`, `input "trace" declares type bool but its default "maybe" is not a valid bool`},
 		// A near miss of a real spelling is still a miss, widened table or not.
-		"bool number": {`- { name: debug, type: bool, default: 2 }`, `input "debug" declares type bool but its default "2" is not a valid bool`},
+		"bool number": {`- { name: trace, type: bool, default: 2 }`, `input "trace" declares type bool but its default "2" is not a valid bool`},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestCheckInputDeclarationsFlagsUnparseableDefault(t *testing.T) {
 func TestCheckInputDeclarationsAcceptsOmittedDefault(t *testing.T) {
 	data := []byte(`---
 - inputs:
-    - { name: debug, type: bool }
+    - { name: trace, type: bool }
     - { name: replicas, type: int }
     - { name: ratio, type: float }
     - { name: app_name }
@@ -104,7 +104,7 @@ func TestCheckInputDeclarationsAcceptsOmittedDefault(t *testing.T) {
 func TestCheckInputDeclarationsAcceptsWidenedBoolDefaults(t *testing.T) {
 	for _, def := range []string{"True", "TRUE", "1", "0", "On", "off", "t", "F", "Y", "n"} {
 		t.Run(def, func(t *testing.T) {
-			data := []byte("---\n- inputs:\n    - { name: debug, type: bool, default: " + def + " }\n  tasks: []\n")
+			data := []byte("---\n- inputs:\n    - { name: trace, type: bool, default: " + def + " }\n  tasks: []\n")
 			if problems := checkInputDeclarations(declaredInputs(data, FormatYAML)); len(problems) > 0 {
 				t.Errorf("default %q was flagged: %+v", def, problems)
 			}
@@ -176,7 +176,7 @@ func TestValidateReportsInvalidInputType(t *testing.T) {
 
 // TestParseInputBoolSpellings pins the widened table from #495: docket's
 // vocabulary is the union of its own and pflag's, matched case-insensitively,
-// so every spelling `--debug=...` takes on the command line is also a spelling
+// so every spelling `--trace=...` takes on the command line is also a spelling
 // a `default:` or a --vars-file value may use.
 func TestParseInputBoolSpellings(t *testing.T) {
 	for _, s := range []string{"true", "yes", "on", "y", "t", "1", "True", "TRUE", "Yes", "ON", "Y", "T"} {
