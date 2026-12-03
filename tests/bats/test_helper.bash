@@ -158,7 +158,7 @@ require_dokku() {
 require_plugin() {
   local plugin="$1"
   require_dokku
-  if ! dokku plugin:list | awk '{print $1}' | grep -qx "$plugin"; then
+  if ! grep -qx "$plugin" < <(dokku plugin:list | awk '{print $1}'); then
     skip "dokku plugin $plugin not installed"
   fi
 }
