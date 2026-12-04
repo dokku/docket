@@ -345,6 +345,7 @@ func TestCheckReadbackFieldsCatchesALeak(t *testing.T) {
 		{"placeholder backed by a value", RegistryAuthTask{Server: "ghcr.io", Username: "{{ .user }}", Password: "{{ .pass }}"}, map[string]string{"user": "", "pass": "read-back"}, 1},
 		{"apply_only off its default", HttpAuthUserTask{App: "web", UpdatePassword: &update}, nil, 1},
 		{"apply_only at a pointer default", ConfigTask{App: "web", Restart: &update}, nil, 0},
+		{"escaped placeholder backed by a value", RegistryAuthTask{Server: "ghcr.io", Username: "{{ .user | dq }}", Password: "{{ .pass | dq }}"}, map[string]string{"user": "", "pass": "read-back"}, 1},
 		{"empty placeholders", RegistryAuthTask{Server: "ghcr.io", Username: "{{ .user }}", Password: "{{ .pass }}"}, map[string]string{"user": "", "pass": ""}, 0},
 		{"certificate material", CertsTask{App: "web", CertContent: "crt", KeyContent: "key"}, nil, 2},
 	}
@@ -359,13 +360,14 @@ func TestCheckReadbackFieldsCatchesALeak(t *testing.T) {
 	}
 }
 
-// placeholderVar returns the input name inside a `{{ .name }}` placeholder.
+// placeholderVar returns the input name inside a raw or dq-escaped placeholder.
 func placeholderVar(value string) (string, bool) {
 	inner, ok := strings.CutPrefix(value, "{{ .")
 	if !ok {
 		return "", false
 	}
 	inner, ok = strings.CutSuffix(inner, " }}")
+	inner = strings.TrimSuffix(inner, " | dq")
 	return inner, ok
 }
 

@@ -1001,7 +1001,7 @@ func (res *ExportResult) processPropertyValue(app string, body interface{}, prop
 		return body, nil
 	}
 	name := res.uniqueVarName(app, property)
-	out := rebuild("{{ ." + name + " }}")
+	out := rebuild("{{ ." + name + " | dq }}")
 	if opts.Redact {
 		res.Vars[name] = ""
 	} else {
@@ -1052,7 +1052,7 @@ func (res *ExportResult) processSensitiveScalars(app string, body interface{}, o
 			continue
 		}
 		name := res.uniqueVarName(app, yamlFieldName(field))
-		fv.SetString("{{ ." + name + " }}")
+		fv.SetString("{{ ." + name + " | dq }}")
 		changed = true
 		if opts.Redact {
 			res.Vars[name] = ""
@@ -1112,7 +1112,7 @@ func (res *ExportResult) processHttpAuthUser(app string, b HttpAuthUserTask, opt
 			continue
 		}
 		name := res.uniqueVarName(app, "http_auth_hash_"+u.Username)
-		users[i].Hash = "{{ ." + name + " }}"
+		users[i].Hash = "{{ ." + name + " | dq }}"
 		changed = true
 		// Inline mode has no vars-file, so the value is withheld entirely
 		// rather than written anywhere.
@@ -1151,7 +1151,7 @@ func (res *ExportResult) processMaintenanceCustomPage(app string, b MaintenanceC
 		return b, nil
 	}
 	name := res.uniqueVarName(app, "maintenance_custom_page")
-	b.Content = "{{ ." + name + " }}"
+	b.Content = "{{ ." + name + " | dq }}"
 	res.Vars[name] = "" // page HTML is not readable; the user fills this in
 	if opts.Inline {
 		res.Report.Warnings = append(res.Report.Warnings,
@@ -1184,8 +1184,8 @@ func (res *ExportResult) processRegistryAuth(app string, b RegistryAuthTask, opt
 
 	userName := res.uniqueVarName(app, "registry_username_"+b.Server)
 	passName := res.uniqueVarName(app, "registry_password_"+b.Server)
-	b.Username = "{{ ." + userName + " }}"
-	b.Password = "{{ ." + passName + " }}"
+	b.Username = "{{ ." + userName + " | dq }}"
+	b.Password = "{{ ." + passName + " | dq }}"
 	// the credential is not readable, so there is no value to write here in
 	// either mode; the user fills these in
 	res.Vars[userName] = ""
@@ -1236,7 +1236,7 @@ func (res *ExportResult) processConfig(app string, b ConfigTask, opts ExportOpti
 			continue
 		}
 		name := res.uniqueVarName(app, k)
-		newConfig[k] = "{{ ." + name + " }}"
+		newConfig[k] = "{{ ." + name + " | dq }}"
 		if opts.Redact {
 			res.Vars[name] = ""
 		} else {
@@ -1282,7 +1282,7 @@ func (res *ExportResult) processSchedulerK3sAutoscalingAuth(app string, b Schedu
 			continue
 		}
 		name := res.uniqueVarName(app, b.Trigger+"_"+k)
-		newMetadata[k] = "{{ ." + name + " }}"
+		newMetadata[k] = "{{ ." + name + " | dq }}"
 		if opts.Redact {
 			res.Vars[name] = ""
 		} else {

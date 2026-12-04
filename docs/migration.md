@@ -58,7 +58,9 @@ app's own play. Globally-set plugin properties are reconstructed into that globa
 example the scheduler-k3s bootstrap keys such as the cluster token, ingress class, and letsencrypt
 emails. Sensitive values (config, the k3s token, HTTP auth password hashes, and other secrets) are
 lifted into `tasks.vars.yml`; the recipe references them through inputs, so the pair is applied
-together with `--vars-file`. If you already maintain a recipe as the source of truth for the old
+together with `--vars-file`. Exported input references use the `dq` filter inside
+double-quoted strings, so line breaks, quotes and backslashes in values survive
+export and apply unchanged. If you already maintain a recipe as the source of truth for the old
 server, skip this and use it directly.
 
 Each app's config is exported as `dokku_config` with `state: set`, so applying it makes the

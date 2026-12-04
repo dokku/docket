@@ -57,11 +57,25 @@ func (yamlCodec) EncodeDocument(doc *yaml.Node) ([]byte, error) {
 // Marshal renders v as YAML and then canonicalises it, so an exported
 // recipe comes out byte-identical to one `docket fmt` has been run over.
 func (yamlCodec) Marshal(v interface{}) ([]byte, error) {
-	raw, err := yaml.Marshal(v)
-	if err != nil {
+	var doc yaml.Node
+	if err := doc.Encode(v); err != nil {
 		return nil, err
 	}
-	return Format(raw)
+	quoteEscapedInterpolations(&doc)
+	return encodeCanonicalYAML(&doc)
+}
+
+// quoteEscapedInterpolations keeps dq's backslash escapes inside double
+// quotes. yaml.v3 otherwise chooses single quotes for template references.
+func quoteEscapedInterpolations(node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && node.Tag == "!!str" && len(interpolationsMatching(node.Value, func(body string) bool {
+		return firstWord(lastPipelineStage(trimActionMarkers(body))) == "dq"
+	})) > 0 {
+		node.Style = yaml.DoubleQuotedStyle
+	}
+	for _, child := range node.Content {
+		quoteEscapedInterpolations(child)
+	}
 }
 
 // MarshalVars emits the vars mapping as plain YAML. Unlike Marshal it gets

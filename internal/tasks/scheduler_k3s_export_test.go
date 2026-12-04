@@ -279,7 +279,7 @@ func TestExportSchedulerK3sScopedAndAuthRecipe(t *testing.T) {
 		"tier: edge",
 		"dokku_scheduler_k3s_autoscaling_auth",
 		"trigger: datadog",
-		"{{ .web_datadog_apiKey }}",
+		"{{ .web_datadog_apiKey | dq }}",
 		"name: web_datadog_apiKey",
 	} {
 		if !strings.Contains(out, want) {
