@@ -94,7 +94,7 @@ func TestExportCommandWritesRecipeAndVars(t *testing.T) {
 	if err != nil {
 		t.Fatalf("recipe not written: %v", err)
 	}
-	if !strings.Contains(string(recipeBytes), "{{ .web_API_KEY }}") {
+	if !strings.Contains(string(recipeBytes), "{{ .web_API_KEY | dq }}") {
 		t.Errorf("recipe should reference the input:\n%s", recipeBytes)
 	}
 	if strings.Contains(string(recipeBytes), "abc123") {
@@ -259,7 +259,7 @@ func TestExportCommandFormatJSON5WritesJSONPair(t *testing.T) {
 	if !strings.HasPrefix(string(recipe), "[") {
 		t.Errorf("recipe should open with a JSON5 array:\n%s", recipe)
 	}
-	if !strings.Contains(string(recipe), "{{ .web_API_KEY }}") {
+	if !strings.Contains(string(recipe), "{{ .web_API_KEY | dq }}") {
 		t.Errorf("recipe should reference the input:\n%s", recipe)
 	}
 

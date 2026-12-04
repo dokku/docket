@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/dokku/docket/internal/subprocess"
+
+	yaml "gopkg.in/yaml.v3"
 )
 
 // AppExporter is implemented by a task type that can reconstruct its recipe
@@ -1001,7 +1003,7 @@ func (res *ExportResult) processPropertyValue(app string, body interface{}, prop
 		return body, nil
 	}
 	name := res.uniqueVarName(app, property)
-	out := rebuild("{{ ." + name + " }}")
+	out := rebuild(inputReference(name))
 	if opts.Redact {
 		res.Vars[name] = ""
 	} else {
@@ -1052,7 +1054,7 @@ func (res *ExportResult) processSensitiveScalars(app string, body interface{}, o
 			continue
 		}
 		name := res.uniqueVarName(app, yamlFieldName(field))
-		fv.SetString("{{ ." + name + " }}")
+		fv.SetString(inputReference(name))
 		changed = true
 		if opts.Redact {
 			res.Vars[name] = ""
@@ -1112,7 +1114,7 @@ func (res *ExportResult) processHttpAuthUser(app string, b HttpAuthUserTask, opt
 			continue
 		}
 		name := res.uniqueVarName(app, "http_auth_hash_"+u.Username)
-		users[i].Hash = "{{ ." + name + " }}"
+		users[i].Hash = inputReference(name)
 		changed = true
 		// Inline mode has no vars-file, so the value is withheld entirely
 		// rather than written anywhere.
@@ -1151,7 +1153,7 @@ func (res *ExportResult) processMaintenanceCustomPage(app string, b MaintenanceC
 		return b, nil
 	}
 	name := res.uniqueVarName(app, "maintenance_custom_page")
-	b.Content = "{{ ." + name + " }}"
+	b.Content = inputReference(name)
 	res.Vars[name] = "" // page HTML is not readable; the user fills this in
 	if opts.Inline {
 		res.Report.Warnings = append(res.Report.Warnings,
@@ -1184,8 +1186,8 @@ func (res *ExportResult) processRegistryAuth(app string, b RegistryAuthTask, opt
 
 	userName := res.uniqueVarName(app, "registry_username_"+b.Server)
 	passName := res.uniqueVarName(app, "registry_password_"+b.Server)
-	b.Username = "{{ ." + userName + " }}"
-	b.Password = "{{ ." + passName + " }}"
+	b.Username = inputReference(userName)
+	b.Password = inputReference(passName)
 	// the credential is not readable, so there is no value to write here in
 	// either mode; the user fills these in
 	res.Vars[userName] = ""
@@ -1236,7 +1238,7 @@ func (res *ExportResult) processConfig(app string, b ConfigTask, opts ExportOpti
 			continue
 		}
 		name := res.uniqueVarName(app, k)
-		newConfig[k] = "{{ ." + name + " }}"
+		newConfig[k] = inputReference(name)
 		if opts.Redact {
 			res.Vars[name] = ""
 		} else {
@@ -1282,7 +1284,7 @@ func (res *ExportResult) processSchedulerK3sAutoscalingAuth(app string, b Schedu
 			continue
 		}
 		name := res.uniqueVarName(app, b.Trigger+"_"+k)
-		newMetadata[k] = "{{ ." + name + " }}"
+		newMetadata[k] = inputReference(name)
 		if opts.Redact {
 			res.Vars[name] = ""
 		} else {
@@ -1340,10 +1342,62 @@ func sanitizeIdent(s string) string {
 	return b.String()
 }
 
+// inputReference is how an exported task body refers to the input name. It is
+// the spelling Plays() returns; the recipe file gets the escaped one, which
+// marshalPlays writes.
+func inputReference(name string) string {
+	return "{{ ." + name + " }}"
+}
+
+// literalBraces is a template action that renders to a literal `{{`. The raw
+// string keeps it free of double quotes, so it can sit in any quoted scalar.
+const literalBraces = "{{`{{`}}"
+
 // MarshalRecipe renders the assembled recipe in the codec keyed by format,
 // canonicalised by the same formatter as `docket fmt`.
 func (res *ExportResult) MarshalRecipe(format string) ([]byte, error) {
-	return CodecFor(format).Marshal(res.plays)
+	return marshalPlays(format, res.plays, res.usedVarNames)
+}
+
+// MarshalPlays renders plays whose bodies hold only values, with no reference
+// to an input, as a recipe in the codec keyed by format.
+func MarshalPlays(format string, plays []ExportedPlay) ([]byte, error) {
+	return marshalPlays(format, plays, nil)
+}
+
+// marshalPlays renders plays as a recipe that loads back with the values the
+// bodies hold. A recipe is rendered as text before it is parsed, so a value
+// that is only correct as YAML does not survive the render (#688). inputs
+// names the inputs the bodies refer to.
+func marshalPlays(format string, plays []ExportedPlay, inputs map[string]bool) ([]byte, error) {
+	var doc yaml.Node
+	if err := doc.Encode(plays); err != nil {
+		return nil, err
+	}
+	references := make(map[string]string, len(inputs))
+	for name := range inputs {
+		references[inputReference(name)] = "{{ ." + name + " | dq }}"
+	}
+	escapeForRender(&doc, references)
+	return CodecFor(format).Marshal(&doc)
+}
+
+// escapeForRender rewrites every scalar under n that the template render would
+// change. One that is exactly a key of references becomes its value, and any
+// other `{{` is text read off the server, so it is escaped to stay text. Both
+// are double-quoted, which `dq` needs and which every format can spell.
+func escapeForRender(n *yaml.Node, references map[string]string) {
+	if n.Kind == yaml.ScalarNode && containsInterpolation(n.Value) {
+		if escaped, ok := references[n.Value]; ok {
+			n.Value = escaped
+		} else {
+			n.Value = strings.ReplaceAll(n.Value, interpolationOpen, literalBraces)
+		}
+		n.Style = yaml.DoubleQuotedStyle
+	}
+	for _, child := range n.Content {
+		escapeForRender(child, references)
+	}
 }
 
 // MarshalVars renders the companion vars-file (a flat mapping of input name to

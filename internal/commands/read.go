@@ -255,7 +255,7 @@ func (c *ReadCommand) render(address, typeKey string, task tasks.Task, exists bo
 		}
 		return buf.Bytes(), nil
 	}
-	return tasks.CodecFor(format).Marshal([]tasks.ExportedPlay{{
+	return tasks.MarshalPlays(format, []tasks.ExportedPlay{{
 		Name:  address,
 		Tasks: []tasks.ExportedTask{{Type: typeKey, Body: task}},
 	}})

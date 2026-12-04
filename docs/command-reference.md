@@ -718,7 +718,7 @@ for a [migration](migration.md).
 Because a faithful recipe would otherwise embed secrets, export writes **two files**: the recipe,
 and a companion **vars-file** holding the sensitive values (every `config` value, plus any field a
 task marks sensitive). The recipe references those values through per-play `inputs:` and
-`{{ .name }}` templates, so the pair is applied together:
+`"{{ .name | dq }}"` templates, so the pair is applied together:
 
 ```bash
 # Export the local server to tasks.yml + tasks.vars.yml.
@@ -742,6 +742,10 @@ docket export --resource 'dokku_config[app=api]' --output -
 
 The correctness contract is idempotency: applying an exported pair back to the same server reports
 no drift (`plan` shows every task `[ok]`).
+
+A value that stays in the recipe can hold braces of its own, such as a registry
+`image-repo-template` of `dokku/{{.APP}}-prod`. Export writes those braces
+[escaped](inputs.md#literal-braces), so `apply` sets the value the server had.
 
 Export only reads a task type when the server has the plugins it needs. A task that needs a
 third-party plugin - dokku-acl, dokku-http-auth, dokku-maintenance, dokku-letsencrypt, or
@@ -922,7 +926,8 @@ docket read --host dokku@dokku.example.com --format hcl 'dokku_domains[app=api]'
 ```
 
 By default it prints a one-task recipe, in the same format `export` writes, that you can paste into
-a recipe. `--json` prints an object instead, for scripts:
+a recipe, so a literal `{{` in a value is [escaped](inputs.md#literal-braces). `--json` prints an
+object instead, for scripts, with values as they are:
 
 ```json
 {
