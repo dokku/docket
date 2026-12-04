@@ -70,6 +70,30 @@ func TestReadCommandPrintsARecipe(t *testing.T) {
 	}
 }
 
+// TestReadCommandEscapesLiteralBraces pins that a value holding a template of
+// dokku's own is escaped in the recipe, which is rendered before it is parsed,
+// and printed as it is under --json (#688).
+func TestReadCommandEscapesLiteralBraces(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "\"dokku/{{`{{`}}.APP}}-prod\""},
+		{[]string{"--json"}, `"dokku/{{.APP}}-prod"`},
+	} {
+		c, stdout, ui := readWithRunner(fakeExecRunner(map[string]string{
+			"--quiet registry:report web --format json": `{"image-repo-template":"dokku/{{.APP}}-prod"}`,
+		}))
+		if code := c.Run(append(tc.args, "dokku_registry_property[app=web,property=image-repo-template]")); code != 0 {
+			t.Fatalf("exit = %d; stderr:\n%s", code, ui.ErrorWriter.String())
+		}
+		if !strings.Contains(stdout.String(), tc.want) {
+			t.Errorf("%v: output missing %q:\n%s", tc.args, tc.want, stdout.String())
+		}
+	}
+}
+
 // TestReadCommandFormats pins that --format picks the codec the recipe is
 // printed in.
 func TestReadCommandFormats(t *testing.T) {

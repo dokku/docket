@@ -211,7 +211,7 @@ func TestExportRecipeFileMode(t *testing.T) {
 		t.Errorf("recipe leaked a secret value:\n%s", out)
 	}
 	for _, want := range []string{
-		"{{ .app_one_SECRET_KEY }}",
+		"{{ .app_one_SECRET_KEY | dq }}",
 		"name: app-one",
 		"dokku_app",
 		"dokku_config",
@@ -301,7 +301,7 @@ func TestExportHttpAuthUserHashesBecomeVars(t *testing.T) {
 	}
 	for _, want := range []string{
 		"username: admin",
-		"{{ .web_http_auth_hash_admin }}",
+		"{{ .web_http_auth_hash_admin | dq }}",
 		"name: web_http_auth_hash_admin",
 	} {
 		if !strings.Contains(out, want) {
@@ -325,7 +325,7 @@ func TestExportHttpAuthUserRedactBlanksTheVar(t *testing.T) {
 		t.Errorf("expected an empty placeholder under --redact, got %q (ok=%v)", v, ok)
 	}
 	recipe, _ := res.MarshalRecipe("yaml")
-	if !strings.Contains(string(recipe), "{{ .web_http_auth_hash_admin }}") {
+	if !strings.Contains(string(recipe), "{{ .web_http_auth_hash_admin | dq }}") {
 		t.Errorf("redacted recipe must still reference the input:\n%s", recipe)
 	}
 }
@@ -521,7 +521,7 @@ func TestExportMaintenanceCustomPageBecomesInput(t *testing.T) {
 	out := string(recipe)
 	for _, want := range []string{
 		"dokku_maintenance_custom_page",
-		"{{ .web_maintenance_custom_page }}",
+		"{{ .web_maintenance_custom_page | dq }}",
 		"name: web_maintenance_custom_page",
 	} {
 		if !strings.Contains(out, want) {
@@ -581,7 +581,7 @@ func TestExportRecipeRedactBlanksVars(t *testing.T) {
 	}
 
 	recipe, _ := res.MarshalRecipe("yaml")
-	if !strings.Contains(string(recipe), "{{ .app_one_SECRET_KEY }}") {
+	if !strings.Contains(string(recipe), "{{ .app_one_SECRET_KEY | dq }}") {
 		t.Errorf("redacted recipe should still reference the input:\n%s", recipe)
 	}
 }
@@ -655,8 +655,8 @@ func TestExportGlobalCertBecomesGlobalTask(t *testing.T) {
 		"name: global",
 		"dokku_certs",
 		"global: true",
-		"{{ .global_cert_content }}",
-		"{{ .global_key_content }}",
+		"{{ .global_cert_content | dq }}",
+		"{{ .global_key_content | dq }}",
 		"name: global_cert_content",
 		"name: global_key_content",
 		"sensitive: true",
@@ -803,7 +803,7 @@ func TestExportMaintenanceCustomPageInlinesContent(t *testing.T) {
 		if !strings.Contains(out, "Down for maintenance") {
 			t.Errorf("inline=%v: recipe should contain the real page content:\n%s", inline, out)
 		}
-		if strings.Contains(out, "{{ .web_maintenance_custom_page }}") {
+		if strings.Contains(out, "{{ .web_maintenance_custom_page | dq }}") {
 			t.Errorf("inline=%v: content should not be an input template:\n%s", inline, out)
 		}
 	}
@@ -829,7 +829,7 @@ func TestExportHttpAuthUserInlineKeepsTheHash(t *testing.T) {
 	if !strings.Contains(out, exportHttpAuthHash) {
 		t.Errorf("streamed recipe should carry the hash inline:\n%s", out)
 	}
-	if strings.Contains(out, "{{ .web_http_auth_hash_admin }}") {
+	if strings.Contains(out, "{{ .web_http_auth_hash_admin | dq }}") {
 		t.Errorf("streamed recipe should not lift the hash into an input:\n%s", out)
 	}
 	for _, w := range res.Report.Warnings {
@@ -861,7 +861,7 @@ func TestExportHttpAuthUserInlineRedactLiftsAndWarns(t *testing.T) {
 		t.Errorf("redacted recipe leaked the hash:\n%s", out)
 	}
 	for _, want := range []string{
-		"{{ .web_http_auth_hash_admin }}",
+		"{{ .web_http_auth_hash_admin | dq }}",
 		"name: web_http_auth_hash_admin",
 	} {
 		if !strings.Contains(out, want) {
@@ -1043,7 +1043,7 @@ func TestExportGlobalLetsencryptCredentialLiftedAsSensitiveInput(t *testing.T) {
 	for _, want := range []string{
 		"dokku_letsencrypt_property",
 		"dns-provider-NAMECHEAP_API_KEY",
-		"{{ .global_dns_provider_NAMECHEAP_API_KEY }}",
+		"{{ .global_dns_provider_NAMECHEAP_API_KEY | dq }}",
 		"sensitive: true",
 		"admin@example.com", // a benign property stays inline
 		"namecheap",
@@ -1106,7 +1106,7 @@ func TestExportGlobalK3sTokenLiftedAsSensitiveInput(t *testing.T) {
 	for _, want := range []string{
 		"dokku_scheduler_k3s_property",
 		"global: true",
-		"{{ .global_token }}",
+		"{{ .global_token | dq }}",
 		"name: global_token",
 		"sensitive: true",
 		"nginx-ingress", // a non-sensitive global stays inline
@@ -1140,7 +1140,7 @@ func TestExportGlobalTraefikPasswordLiftedAsSensitiveInput(t *testing.T) {
 	}
 	for _, want := range []string{
 		"dokku_traefik_property",
-		"{{ .global_basic_auth_password }}",
+		"{{ .global_basic_auth_password | dq }}",
 		"sensitive: true",
 	} {
 		if !strings.Contains(out, want) {
@@ -1232,7 +1232,7 @@ func TestExportGlobalTraefikCredentialLiftedAsSensitiveInput(t *testing.T) {
 	for _, want := range []string{
 		"dokku_traefik_property",
 		"dns-provider-CLOUDFLARE_API_TOKEN",
-		"{{ .global_dns_provider_CLOUDFLARE_API_TOKEN }}",
+		"{{ .global_dns_provider_CLOUDFLARE_API_TOKEN | dq }}",
 		"sensitive: true",
 	} {
 		if !strings.Contains(out, want) {
@@ -1586,8 +1586,8 @@ func TestExportRegistryAuthLiftsCredentialsIntoInputs(t *testing.T) {
 	for _, want := range []string{
 		"dokku_registry_auth",
 		"server: ghcr.io",
-		"{{ .web_registry_username_ghcr_io }}",
-		"{{ .web_registry_password_ghcr_io }}",
+		"{{ .web_registry_username_ghcr_io | dq }}",
+		"{{ .web_registry_password_ghcr_io | dq }}",
 		"name: web_registry_username_ghcr_io",
 		"name: web_registry_password_ghcr_io",
 		"sensitive: true",

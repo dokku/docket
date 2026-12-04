@@ -61,6 +61,13 @@ func TestDoubleQuoteEscape(t *testing.T) {
 		{"line1\nline2", `line1\nline2`},
 		{`back\slash`, `back\\slash`},
 		{"a<b>&c", "a<b>&c"},
+		{"cr\r\ttab", `cr\r\ttab`},
+		// HCL reads neither \b nor \f, so both are spelled as \u escapes.
+		{"a\bb\fc", `a\u0008b\u000cc`},
+		// YAML folds these like a newline, or rejects them, when they are raw.
+		{"a\u0085b\u2028c\u2029d", `a\u0085b\u2028c\u2029d`},
+		{"a\x7fb\ufeffc", `a\u007fb\ufeffc`},
+		{"caf\u00e9 \U0001f600", "caf\u00e9 \U0001f600"},
 	}
 	for _, tc := range cases {
 		got, err := DoubleQuoteEscape(tc.in)

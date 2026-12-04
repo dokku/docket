@@ -162,6 +162,8 @@ already hold describes, use `sdk.ReadTask` instead - see [Reading one resource](
 `Plays()` returns the same values `MarshalRecipe` renders, so the structured view and the recipe
 file can never describe different exports. Each task body is the task's own type - `dokku_config`
 comes back as a `ConfigTask` - so there is no marshalling to YAML and parsing it straight back.
+Bodies hold values as they are, and refer to a lifted value as `{{ .name }}`. `MarshalRecipe` adds the
+escaping a recipe file needs, so use it rather than marshalling the plays yourself.
 `MarshalRecipe` takes `sdk.FormatYAML`, `sdk.FormatJSON5` or `sdk.FormatHCL`.
 
 Some fields of a body never hold the server's value. A field whose catalog entry carries

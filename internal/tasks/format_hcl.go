@@ -655,9 +655,8 @@ func hclObjectKey(n *yaml.Node) (string, error) {
 func quoteHCLString(s string) string {
 	quoted, err := HCLScalar(s)
 	if err != nil {
-		// HCLScalar only fails when the JSON encoder does, which it does not
-		// for a string; falling back keeps this total rather than adding an
-		// error return every caller would have to thread.
+		// HCLScalar does not fail for a string; falling back keeps this total
+		// rather than adding an error return every caller would have to thread.
 		return `"` + escapeHCLTemplateSequences(strings.ReplaceAll(s, `"`, `\"`)) + `"`
 	}
 	return quoted

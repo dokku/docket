@@ -132,7 +132,8 @@ exactly this reason:
 
 For a value that only contains one kind of quote, choosing a compatible quote style also works and
 needs no filter: a single-quoted body tolerates a double quote, and a double-quoted body tolerates a
-single quote.
+single quote. Neither keeps a line break, which YAML turns into a space without an error. Use `dq` for
+a value that can span lines, such as a certificate or a key.
 
 ```yaml
     - dokku_config:
@@ -159,6 +160,18 @@ flow syntax, so the value parses as a nested mapping and the template is gone be
 it. `docket validate`, `plan`, and `apply` render the recipe before parsing it and so never see the
 problem, but `docket fmt` reads the file as written - it reports the line and refuses, because
 writing YAML's reading back out would leave a recipe that no longer renders.
+
+### Literal braces
+
+docket reads every `{{` in a recipe as the start of a template. To set a value that contains one, such
+as a template dokku itself fills in, write the opening braces as ``{{`{{`}}``:
+
+```yaml
+    - dokku_registry_property:
+        app: web
+        property: image-repo-template
+        value: "dokku/{{`{{`}}.APP}}-prod"    # -> dokku/{{.APP}}-prod
+```
 
 ## Overriding inputs
 

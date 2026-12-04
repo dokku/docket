@@ -78,7 +78,7 @@ func TestIntegrationExportReconstructsApp(t *testing.T) {
 	if strings.Contains(out, "s3cr3t") {
 		t.Errorf("recipe leaked the secret value:\n%s", out)
 	}
-	for _, want := range []string{"exp.example.com", "{{ ." + varName + " }}", "dokku_config"} {
+	for _, want := range []string{"exp.example.com", "{{ ." + varName + " | dq }}", "dokku_config"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("recipe missing %q:\n%s", want, out)
 		}

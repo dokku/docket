@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -32,18 +31,37 @@ import (
 
 // DoubleQuoteEscape escapes v for interpolation inside a double-quoted YAML (or
 // JSON5) scalar, returning the escaped body WITHOUT the surrounding quotes so
-// the caller keeps its own. JSON string escaping is a subset of YAML's
-// double-quoted escaping, so json.Marshal produces a body that both parsers
-// accept; HTML escaping is disabled so `<`, `>`, and `&` stay readable.
+// the caller keeps its own. It writes only the escapes YAML, JSON5 and HCL all
+// read, so `\b` and `\f`, which HCL rejects, are spelled as `\u` escapes.
 func DoubleQuoteEscape(v interface{}) (string, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(scalarArg(v)); err != nil {
-		return "", err
+	var b strings.Builder
+	for _, r := range scalarArg(v) {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case needsUnicodeEscape(r):
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
 	}
-	s := strings.TrimRight(buf.String(), "\n")
-	return strings.TrimSuffix(strings.TrimPrefix(s, `"`), `"`), nil
+	return b.String(), nil
+}
+
+// needsUnicodeEscape reports whether r cannot sit raw in a double-quoted YAML
+// scalar: control characters and the byte order mark are rejected, and the
+// line breaks U+0085, U+2028 and U+2029 are folded like a newline.
+func needsUnicodeEscape(r rune) bool {
+	return r < 0x20 || (r >= 0x7f && r <= 0x9f) ||
+		r == 0x2028 || r == 0x2029 ||
+		r == 0xfeff || r == 0xfffe || r == 0xffff
 }
 
 // YAMLScalar renders s as a complete YAML scalar, quoting and escaping only
@@ -118,10 +136,10 @@ const (
 // and `%{` a control sequence, neither of which YAML or JSON5 attaches any
 // meaning to. A substituted value carrying either would be read as HCL syntax
 // rather than as text, so both are doubled on the way in - the escape HCL
-// itself defines. Everything else is DoubleQuoteEscape's JSON escaping, which
-// HCL's quoted string accepts unchanged.
+// itself defines. Everything else is DoubleQuoteEscape's escaping, which HCL's
+// quoted string accepts unchanged.
 //
-// The doubling runs after the JSON escaping and is safe to apply blindly: a
+// The doubling runs after that escaping and is safe to apply blindly: a
 // value that already contains `$${` lands as `$$${`, which HCL scans as a
 // literal `$` followed by the escape, giving `$${` back.
 func HCLDoubleQuoteEscape(v interface{}) (string, error) {

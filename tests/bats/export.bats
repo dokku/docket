@@ -358,7 +358,7 @@ teardown() {
   assert_output "1"
 
   # ...and the recipe references it rather than carrying it.
-  run grep -q '{{ .docket_test_export_http_auth_hash_testuser }}' tasks.yml
+  run grep -q '{{ .docket_test_export_http_auth_hash_testuser | dq }}' tasks.yml
   assert_success
 }
 
@@ -515,4 +515,40 @@ teardown() {
   assert_failure
   run grep -q 'registry_password' tasks.yml
   assert_failure
+}
+
+@test "docket export round-trips a multi-line config value (#688)" {
+  require_dokku
+  dokku apps:create docket-test-export
+  dokku config:set --no-restart --encoded docket-test-export \
+    "VALUE=$(printf 'line one\n\n  it'"'"'s "two"\nthree' | base64 | tr -d '\n')"
+  cd "$BATS_TEST_TMPDIR"
+  dokku config:get docket-test-export VALUE >original.txt
+
+  run "$(docket_bin)" export --resource 'dokku_config[app=docket-test-export]' --output tasks.yml
+  assert_success
+  dokku config:unset --no-restart docket-test-export VALUE
+
+  run "$(docket_bin)" apply --tasks tasks.yml --vars-file tasks.vars.yml
+  assert_success
+  dokku config:get docket-test-export VALUE >restored.txt
+  run diff -u original.txt restored.txt
+  assert_success
+}
+
+@test "docket export round-trips a value holding literal braces (#688)" {
+  require_dokku
+  dokku apps:create docket-test-export
+  dokku registry:set docket-test-export image-repo-template 'dokku/{{.APP}}-prod'
+  cd "$BATS_TEST_TMPDIR"
+
+  run "$(docket_bin)" export --output tasks.yml \
+    --resource 'dokku_registry_property[app=docket-test-export,property=image-repo-template]'
+  assert_success
+  dokku registry:set docket-test-export image-repo-template
+
+  run "$(docket_bin)" apply --tasks tasks.yml
+  assert_success
+  run dokku registry:report docket-test-export --registry-image-repo-template
+  assert_output 'dokku/{{.APP}}-prod'
 }
