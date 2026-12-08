@@ -7,7 +7,7 @@ require (
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/expr-lang/expr v1.18.1
 	github.com/fatih/color v1.19.0
-	github.com/gliderlabs/sigil v0.12.1
+	github.com/gliderlabs/sigil v0.13.0
 	github.com/gobuffalo/flect v1.0.3
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/josegonzalez/cli-skeleton v0.27.1
